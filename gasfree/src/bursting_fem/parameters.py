@@ -32,6 +32,9 @@ class Physics:
     bottom: str = "no-slip"
     # the entrapped bubble: "remove" fills it with liquid at rest at the cut
     bubble: str = "remove"
+    # coefficient of the surface stress in capillary units (0: no surface tension); the step
+    # limits keep ``weber`` = 1
+    sigma: float = 1.0
 
     # read by the constructor of the library's problem; not used here
     gas_model = "passive"
@@ -72,7 +75,7 @@ class Physics:
 
     @property
     def surface_tension(self) -> float:
-        return 1.0
+        return float(self.sigma)
 
     @property
     def viscosity(self) -> float:
