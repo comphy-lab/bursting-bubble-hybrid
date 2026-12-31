@@ -46,13 +46,23 @@ class Cells:
             out[m] = v
         m = np.isnan(out)
         if m.any():
-            acc = np.zeros(m.sum())
-            for a in (0, 1):
-                for b in (0, 1):
-                    p = self.find(l[m] + 1, 2 * i[m] + a, 2 * j[m] + b)
-                    acc += np.where(p >= 0, q[p], np.nan)
-            out[m] = acc / 4
+            out[m] = self._children(q, l[m], i[m], j[m])
         return out
+
+    def _children(self, q, l, i, j, depth=3):
+        """Area average over the four children; a child that is refined itself is averaged in turn
+        (a leaf's neighbour may hold leaves two levels finer on its far side)."""
+        acc = np.zeros(len(l))
+        for a in (0, 1):
+            for b in (0, 1):
+                ic, jc = 2 * i + a, 2 * j + b
+                p = self.find(l + 1, ic, jc)
+                v = np.where(p >= 0, q[p], np.nan)
+                n = p < 0
+                if n.any() and depth > 1:
+                    v[n] = self._children(q, l[n] + 1, ic[n], jc[n], depth - 1)
+                acc += v
+        return acc / 4
 
 
 def plic(d, eps=1e-6):

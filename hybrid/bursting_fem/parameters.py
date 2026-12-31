@@ -32,6 +32,7 @@ class Physics:
     bottom: str = "no-slip"
     # the entrapped bubble: "remove" fills it with liquid at rest at the cut
     bubble: str = "remove"
+    sigma: float = 1.0    # surface tension over that of the units (lengths R, times sqrt(rho R^3/sigma_0))
 
     # read by the constructor of the library's problem; not used here
     gas_model = "passive"
@@ -45,6 +46,8 @@ class Physics:
     def __post_init__(self):
         if not (self.ohnesorge > 0 and math.isfinite(self.ohnesorge)):
             raise ValueError("ohnesorge must be positive")
+        if not (self.sigma >= 0 and math.isfinite(self.sigma)):
+            raise ValueError("sigma must not be negative")
         if not 0 < self.bridge <= 0.1:
             raise ValueError("bridge must lie in (0, 0.1]")
         if not self.domain_radius > 2:
@@ -68,11 +71,12 @@ class Physics:
     # the names the library reads
     @property
     def weber(self) -> float:
-        return 1.0
+        """Sets the capillary step limit only: that of the units for weaker tension (none included)."""
+        return 1.0 / max(1.0, self.sigma)
 
     @property
     def surface_tension(self) -> float:
-        return 1.0
+        return self.sigma
 
     @property
     def viscosity(self) -> float:

@@ -75,6 +75,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+import gravity_collapse.driver as _base_driver
 from gravity_collapse.driver import (CollapseDriver, DriverSettings, DriverState, axis_crossings,
                                      post_cut_scales)
 from gravity_collapse.geometry import (find_neck, gauss_disc_points, jet_base,
@@ -818,6 +819,44 @@ class BurstingDriver(CollapseDriver):
         return after
 
     # ------------------------------------------------------------------ the corner wedge
+
+    FOLD_AT_END = "the fold reaches the end of its chain"
+    # a second attempt at a refused join removes nodes within this fraction of the distance from
+    # the contact to the nearer end of the chain (the apex of the jet, for a crease at its foot)
+    FOLD_END_FRACTION = 0.7
+
+    def _merge(self, m: dict) -> dict | None:
+        """The library's join of a closing gas fold, with a second attempt when the fold lies
+        so near the apex that the standard removal radius (twice the gap plus eight node
+        spacings) would take the apex with it: at the birth of a jet the crease at its foot can
+        be a few nodes from the axis. The removal radius is then ``FOLD_END_FRACTION`` of the
+        distance to the end of the chain; every other check of the join is unchanged. Recorded as
+        ``fold-narrow-join``. Still refused when that radius is smaller than the gap plus two
+        node spacings. A join the standard radius allows is never altered."""
+        after = super()._merge(m)
+        if after is not None or self._fold_refusal != self.FOLD_AT_END:
+            return after
+        k, i, j = m["fold"]
+        P = np.column_stack([m["chains"][k].r, m["chains"][k].z])
+        mid = 0.5 * (P[i] + P[j])
+        gap = float(np.hypot(*(P[i] - P[j])))
+        ds = np.hypot(*np.diff(P, axis=0).T)
+        h = float(np.median(np.concatenate([ds[max(0, i - 3):i + 3], ds[max(0, j - 3):j + 3]])))
+        trim = self.FOLD_END_FRACTION * min(float(np.hypot(*(P[0] - mid))),
+                                            float(np.hypot(*(P[-1] - mid))))
+        if trim < gap + 2.0 * h:
+            return None
+        standard = _base_driver.plan_merge
+        self._fold_refusal = None
+        _base_driver.plan_merge = lambda r, z, a, b: standard(r, z, a, b, trim=trim)
+        try:
+            after = super()._merge(m)
+        finally:
+            _base_driver.plan_merge = standard
+        if after is not None:
+            self._event("fold-narrow-join", m, trim=trim, trim_standard=2.0 * gap + 8.0 * h,
+                        fold_r=float(mid[0]), fold_z=float(mid[1]), gap=gap, spacing=h)
+        return after
 
     def _join_corner(self, m: dict) -> dict | None:
         """Join the two faces of the closing gas wedge at the pocket's corner

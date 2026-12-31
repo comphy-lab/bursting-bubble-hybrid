@@ -180,7 +180,7 @@ class HandoverDriver(BurstingDriver):
 
     def project(self, m, dt):
         """One implicit step of negligible length: the velocity becomes solenoidal and the pressure
-        consistent. It must be a single solve on the same mesh; its history is discarded by the
+        consistent, on the same mesh; its history is discarded by the
         caller. Returns (measurement, length)."""
         st, pb = self.state, self.pb
         for _ in range(3):
@@ -189,15 +189,19 @@ class HandoverDriver(BurstingDriver):
             count = pb.remesh_count
             fail, _, info = self._advance(dt, m)
             subs = list(info.get("substeps") or [])
-            if fail is not None or len(subs) != 1:
-                raise RuntimeError(f"the projection was not one solve: {fail}, {subs}")
+            # a first solve that does not converge is split by the driver; the parts together are the same negligible
+            # length, and the callers check that length and the change of the velocity
+            if fail is not None or not subs or abs(sum(subs) - dt) > 1e-3 * dt:
+                raise RuntimeError(f"the projection failed: {fail}, {subs} for {dt}")
+            if len(subs) > 1:
+                self._event("projection-split", m, parts=subs)
             pb.accepted_dts.clear()
             if pb.remesh_count == count:
                 break
             m = self.measure()          # the mesh was rebuilt after the solve: project once more, on the new mesh
         else:
             raise RuntimeError("the projection rebuilt the mesh three times")
-        return self.measure(), subs[0]
+        return self.measure(), sum(subs)
 
     save_necks = ()   # before closure: neck radii at which the state is stored; the last one stops
 
@@ -410,7 +414,19 @@ def main():
     p.add_argument("--gas-density", type=float, default=1.0, help="further factor on the density of the meshed gas")
     p.add_argument("--gas-viscosity", type=float, default=1.0, help="further factor on the viscosity of the meshed gas")
     p.add_argument("--oh", type=float, default=0.03, help="Ohnesorge number of the liquid from this start on; the gas is unchanged")
+    p.add_argument("--sigma", type=float, default=1.0, help="surface tension of both surfaces from this start on, over that of the units")
+    p.add_argument("--resume", type=Path, help="continue a run from this saved state (.dump, its .json beside it); "
+                   "every other argument as in the run that wrote it, --r-j-end, --dt-scale and --max-wall-s free")
     a = p.parse_args()
+    if a.resume:
+        meta = json.loads(a.resume.with_suffix(".json").read_text())
+        then = json.loads((a.resume.resolve().parents[1] / "transfer.json").read_text())["args"]
+        free = {"out", "r_j_end", "max_wall_s", "resume", "dt_scale", "save_at"}
+        other = {k: (then.get(k), str(v)) for k, v in vars(a).items() if k not in free and then.get(k, str(v)) != str(v)}
+        if other:
+            raise SystemExit(f"refused: not the arguments of the run that wrote the state: {other}")
+        if meta["phase"] != "post":
+            raise SystemExit("refused: only a jet can be resumed")
     out = a.out.resolve(); out.mkdir(parents=True)
     t0 = time.time()
     S = femstate.FemState(a.dump) if a.fem_state else BasiliskState(a.dump)
@@ -453,15 +469,16 @@ def main():
                   surface_grading=a.h_scale * res.surface_grading, buffer_elements=res.buffer_elements / a.h_scale)
     if a.gas > 0:
         # the gas viscosity is given over the liquid's at Oh 0.03: another liquid viscosity does not change the gas
-        pb = TwoPhaseProblem(Physics(ohnesorge=a.oh), mesh=res, main=main_pts, pocket=pocket,
+        pb = TwoPhaseProblem(Physics(ohnesorge=a.oh, sigma=a.sigma), mesh=res, main=main_pts, pocket=pocket,
                              rho_ratio=1e-3 * a.gas * a.gas_density,
                              mu_ratio=0.02 * a.gas * a.gas_viscosity * (0.03 / a.oh))
         fields = (S.velocity("liquid"), S.velocity("gas"))
     else:
-        pb = HybridProblem(Physics(ohnesorge=a.oh), mesh=res, main=main_pts, pocket=pocket)
+        pb = HybridProblem(Physics(ohnesorge=a.oh, sigma=a.sigma), mesh=res, main=main_pts, pocket=pocket)
         fields = (S.velocity("liquid"),)
     pb.before = bool(necks)
-    pb.pocket_floor = 3e-5 * a.h_scale
+    # five elements per cut radius at least on the pocket's cap; unchanged for cuts of 1.5e-4 and wider
+    pb.pocket_floor = (a.cut / 5 if 0 < a.cut < 1.5e-4 else 3e-5) * a.h_scale
     pb.set_output_directory(str(out))
     with pb:
         pb.initialise()
@@ -476,6 +493,21 @@ def main():
         d.save_at = sorted(float(x) for x in a.save_at.split(",") if x)
         st = d.state
         d.save_necks = necks
+        if a.resume:
+            from pyoomph.output.states import copy_state_file
+            local = out / "restart" / a.resume.name; local.parent.mkdir()
+            copy_state_file(str(a.resume.resolve()), str(local))
+            tmpl = pb.active_mesh_template(); tmpl.control_fraction = 1.0; tmpl.pinched = True
+            pb.load_state(str(local)); d.restore(meta)
+            m = d.measure()
+            rec["resumed"] = {"state": str(a.resume.resolve()), "step": st.step, "t": m["time"], "r_j": m["r_j"], "z_b": m["z_b"],
+                              "Q_j": m["Q_j"], "ndof": int(pb.ndof()), "pocket_volume": pb.pocket_volume() if pocket is not None else None}
+            (out / "transfer.json").write_text(json.dumps(rec, indent=1, default=float))
+            print(json.dumps(rec, indent=1, default=float), flush=True)
+            r = d.run()
+            (out / "summary.json").write_text(json.dumps(r, indent=1, default=float))
+            print(json.dumps(r["stop"], default=float))
+            return 0 if r["stop"]["reason"] in DECLARED_STOPS else 1
         if not necks:
             st.phase, st.t_cut, st.up_born = "post", S.t, cut is None
         st.cut_offset, st.cut_internal = pb.time_offset, pb.internal_time()
