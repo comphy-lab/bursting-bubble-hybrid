@@ -215,7 +215,9 @@ by C. Pairetti (Basilisk sandbox). `hy.h` and `hyout.h` were written for this me
 
 ## Known gaps
 
-- `main` has passed `tools/check.py`, but it has not yet been run against stored runs. For a result behind a figure, use the tag.
+- `main` has passed `tools/check.py`. It has also repeated the first 12 to 21 steps of four stored runs: a neck, a jet, a jet with
+  the surface tension changed at the cut, and a jet without gas. Interface position, speeds, volume and kinetic energy agree
+  to 2e-7 or better, the first two runs to 1e-11. No run has been repeated in full. For a result behind a figure, use the tag.
 - The exact Basilisk commit of the runs is not recorded, only the version.
 - How the common state at t = 0 of the stored runs was built is not recorded. Step 1 is the way the code provides.
 - The header files behind `basilisk-oh0.030-5cells` are not recorded.
