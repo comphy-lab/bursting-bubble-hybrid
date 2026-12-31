@@ -200,7 +200,20 @@ does not follow the surface tension; that of the hybrid does above 1. The second
 join a gas fold near the axis is on in the hybrid and off in the gas-free mode.
 
 Left in their tags only: `--floor-line` (`twofluid-tension-v4`, a failed test), `--no-capillary-step`
-(`twofluid-tension-v5`, a check), and the older cut rules of `gasfree-collapse` and `gasfree-closing-v2`.
+(`twofluid-tension-v5`, a check), `--no-cut-taper` (`gasfree-collapse`), and the older cut rules of `gasfree-collapse` and
+`gasfree-closing-v2`. A jet whose state was written with one of the first two is refused by `--resume`; continue it with its tag.
+
+Compared with `twofluid-tension-v1` to `-v3`, `main` also has these parts of `hybrid-fdf99c5`:
+
+- the closed end of a gas pocket accepts an old top that crosses itself;
+- after a refused later cut, the wait of ten steps survives a restart;
+- the first mesh after a cut, which is thrown away, is solved to a looser tolerance;
+- the output also has the axial speed 25 neck radii above and below the neck, and the terms of the stress balance at its wall.
+
+The first two can change a run in which the pocket breaks up or a later cut is refused. The short comparisons below stop before that.
+
+`basilisk/first-stage.c` differs from the runs in one place: every process now decides to stop when the kinetic energy
+passes its limits or the tip pinches. Before, only the first one did, and a run with MPI then hung.
 
 ## Origin of the Basilisk files
 

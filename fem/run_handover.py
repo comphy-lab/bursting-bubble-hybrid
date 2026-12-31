@@ -517,6 +517,10 @@ def main():
         other = {k: (then.get(k), str(v)) for k, v in vars(a).items() if k not in free and then.get(k, str(p.get_default(k))) != str(v)}
         if other:
             raise SystemExit(f"refused: not the arguments of the run that wrote the state: {other}")
+        # an argument this version does not have (tags twofluid-tension-v4 and -v5) must have been off
+        gone = {k: v for k, v in then.items() if k not in vars(a) and v not in ("", "None", "False", "0", "0.0")}
+        if gone:
+            raise SystemExit(f"refused: the run that wrote the state used {gone}, which this version does not have; use its tag")
         if meta["phase"] != "post":
             raise SystemExit("refused: only a jet can be resumed")
     out = a.out.resolve(); out.mkdir(parents=True)
