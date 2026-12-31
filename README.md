@@ -157,31 +157,34 @@ numbers are those of the draft of 31 December 2026.
 
 | Tag | What it is | Figures |
 | --- | --- | --- |
-| `gasfree-collapse` | Gas-free finite-element solver: collapse from t = 0 to a closing neck | Fig. 15 |
-| `gasfree-closing-v2` | Gas-free solver: closing neck, cut at 5e-4 and jet | Fig. 15 |
-| `gasfree-closing-v4` | Gas-free solver: smaller cuts and coarser meshes | none found (check behind Fig. 15) |
-| `gasfree-tension-v1` | Gas-free solver: surface tension kept or switched off after the cut | Fig. 15; Figs. 13, 14, 16 |
-| `gasfree-tension-v2` | Gas-free solver: reduced surface tension after the cut | Figs. 13, 14 |
-| `gasfree-tension-v3` | Gas-free solver: raised surface tension, states stored at given times | Figs. 13, 14 |
-| `gasfree-tension-v4` | Gas-free solver: viscosity changed at a restart | Fig. 16 |
-| `hybrid-dd2ab10` | Hybrid solver, commit dd2ab10 of 25 December 2026 | Fig. 5 (line at the full surface tension; start neck of the scan) |
-| `hybrid-2baef1b` | Hybrid solver, commit 2baef1b of 26 December 2026 | Fig. 5 (check: start neck of the pair with a smaller cut) |
-| `hybrid-8b70748` | Hybrid solver, commit 8b70748 of 26 December 2026 | none found (the two-fluid tension versions start from it) |
-| `hybrid-746290b` | Hybrid solver, commit 746290b of 26 December 2026 | Fig. 6 (neck at Oh 0.045) |
-| `hybrid-25058b9` | Hybrid solver, commit 25058b9 of 26 December 2026 | Fig. 6 (neck and jets at Oh 0.045, neck at Oh 0.050) |
-| `hybrid-397d214` | Hybrid solver, commit 397d214 of 26 December 2026 | Figs. 4, 6 (hybrid lines, Oh 0.020 to 0.0425); Fig. 11 |
-| `hybrid-fdf99c5` | Hybrid solver, commit fdf99c5 of 27 December 2026 | Fig. 6 (jets at Oh 0.050) |
-| `twofluid-tension-v1` | Two-fluid jet with surface tension changed at the cut | Fig. 5 |
-| `twofluid-tension-v2` | As v1, with a restart state at given wall-clock intervals | Fig. 5 (line at zero surface tension and part of the scan) |
-| `twofluid-tension-v3` | As v2, with the step limit at the pocket's neck for the tension of the run | Fig. 5 (later rows of three lines) |
-| `twofluid-tension-v4` | As v3, with a lower limit of the element size that grows with the jet | none (its one run failed its test) |
-| `twofluid-tension-v5` | As v2, without the capillary step limit | none (check only) |
-| `basilisk-oh0.030-5cells` | Basilisk driver of the collapse at Oh 0.030 with 5 cells per radius of curvature | Figs. 4, 5 (Oh 0.030, 5 cells: symbols; collapse before the surface-tension scan) |
-| `basilisk-first-stage-v1` | Basilisk, first stage: collapse from t = 0, with checked saved states | Fig. 4 (symbols) |
-| `basilisk-first-stage-v2` | Basilisk, first stage: as v1, with an adjustable first interval between saved states | Figs. 4, 6 (hybrid lines) |
-| `basilisk-approach` | Basilisk, second stage: collapse up to the state the finite-element code starts from | Figs. 4, 6, 11 (all hybrid lines) |
+| `gasfree-collapse` | Gas-free finite-element solver: collapse from t = 0 to a closing neck | Figs. 13, 14, 15, 16 |
+| `gasfree-closing-v2` | Gas-free solver: closing neck, cut at 5e-4 and jet | Figs. 14, 15, 16 |
+| `gasfree-closing-v4` | Gas-free solver: smaller cuts and coarser meshes | Figs. 13, 14 |
+| `gasfree-tension-v1` | Gas-free solver: surface tension kept or switched off after the cut | Figs. 14, 15, 16 |
+| `gasfree-tension-v2` | Gas-free solver: reduced surface tension after the cut | Fig. 15 |
+| `gasfree-tension-v3` | Gas-free solver: raised surface tension, states stored at given times | Figs. 15, 16 |
+| `gasfree-tension-v4` | Gas-free solver: viscosity changed at a restart | none |
+| `hybrid-dd2ab10` | Hybrid solver, commit dd2ab10 of 25 December 2026 | Figs. 5, 16 |
+| `hybrid-2baef1b` | Hybrid solver, commit 2baef1b of 26 December 2026 | Fig. 5 |
+| `hybrid-8b70748` | Hybrid solver, commit 8b70748 of 26 December 2026 | none |
+| `hybrid-746290b` | Hybrid solver, commit 746290b of 26 December 2026 | Figs. 4, 6, 10 |
+| `hybrid-25058b9` | Hybrid solver, commit 25058b9 of 26 December 2026 | Figs. 4, 6, 10 |
+| `hybrid-397d214` | Hybrid solver, commit 397d214 of 26 December 2026 | Figs. 4, 6, 9, 10, 11, 12, 13, 14 |
+| `hybrid-fdf99c5` | Hybrid solver, commit fdf99c5 of 27 December 2026 | Figs. 6, 10 |
+| `twofluid-tension-v1` | Two-fluid jet with surface tension changed at the cut | Figs. 5, 16 |
+| `twofluid-tension-v2` | As v1, with a restart state at given wall-clock intervals | Figs. 5, 16 |
+| `twofluid-tension-v3` | As v2, with the step limit at the pocket's neck for the tension of the run | Fig. 5 |
+| `twofluid-tension-v4` | As v3, with a lower limit of the element size that grows with the jet | none |
+| `twofluid-tension-v5` | As v2, without the capillary step limit | Figs. 5, 16 |
+| `basilisk-oh0.030-5cells` | Basilisk driver of the collapse at Oh 0.030 with 5 cells per radius of curvature | Figs. 4, 5, 9, 11, 16; Table 1 |
+| `basilisk-first-stage-v1` | Basilisk, first stage: collapse from t = 0, with checked saved states | Figs. 6, 10 |
+| `basilisk-first-stage-v2` | Basilisk, first stage: as v1, with an adjustable first interval between saved states | Figs. 4, 6, 9, 10, 11, 12, 13, 14 |
+| `basilisk-approach` | Basilisk, second stage: collapse up to the state the finite-element code starts from | Figs. 4, 6, 9, 10, 11, 12, 13, 14 |
 
 The two libraries are the same for all of them.
+
+This table holds where a tag's own `VERSION.md` or commit message names other figures: those follow an older numbering.
+Which run drew which curve is recorded in the repository of the figures.
 
 ### What `main` changes
 
