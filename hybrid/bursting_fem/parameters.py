@@ -33,6 +33,7 @@ class Physics:
     # the entrapped bubble: "remove" fills it with liquid at rest at the cut
     bubble: str = "remove"
     sigma_step: float = 1.0  # the capillary step limit is at least that of this surface tension
+    capillary_step: bool = True  # False: no capillary step limit (only without surface tension)
     sigma: float = 1.0    # surface tension over that of the units (lengths R, times sqrt(rho R^3/sigma_0))
 
     # read by the constructor of the library's problem; not used here
@@ -73,6 +74,8 @@ class Physics:
     @property
     def weber(self) -> float:
         """Sets the capillary step limit only: that of the units for weaker tension (none included)."""
+        if not self.capillary_step:
+            return float("inf")
         return 1.0 / max(1.0, self.sigma, self.sigma_step)
 
     @property

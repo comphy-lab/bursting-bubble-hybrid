@@ -105,9 +105,6 @@ class HandoverDriver(BurstingDriver):
         m = super().measure()
         if self.pb.pocket_points is not None:
             self._measure_pocket(m)
-        r = m.get("r_j", math.nan)
-        if self.floor_line is not None and self.state.phase == "post" and math.isfinite(r) and not r <= self._floor_rj:
-            self._floor_rj = r; self._apply_floor()     # rises only; holds from the next measurement and rebuild on
         return m
 
     def _measure_pocket(self, m):
@@ -135,26 +132,8 @@ class HandoverDriver(BurstingDriver):
         p = m.get("pocket")
         if not (p and p["neck_r"]):
             return math.inf
-        w = self.pb.phys.weber
-        if self.pocket_step_sigma is not None:      # the tension the pocket really has; none: no capillary wave
-            w = 1.0 / self.pocket_step_sigma if self.pocket_step_sigma > 0 else math.inf
-        dt = self.s.capillary * math.sqrt(w * p["neck_r"] ** 3)
+        dt = self.s.capillary * math.sqrt(self.pb.phys.weber * p["neck_r"] ** 3)
         return min(dt, 0.25 * self.s.courant * p["neck_r"] / -p["neck_ur"]) if p["neck_ur"] < 0 else dt
-
-    pocket_step_sigma = None
-
-    # smallest element of the liquid surface at a grown jet: a + b r_j, never below the parent's floor. With the
-    # line laid through the sigma_0 run's own smallest elements a weaker tension is resolved as finely as that run,
-    # not finer. The smallest scale resolved, elements_per_scale of these, moves with it.
-    floor_line = None
-    _floor_rj = math.nan
-
-    def _scale_floor(self):
-        x = super()._scale_floor()
-        if self.floor_line is None or not math.isfinite(self._floor_rj):
-            return x
-        a, b, r0 = self.floor_line
-        return max(x, self.s.elements_per_scale * (a + b * self._floor_rj)) if self._floor_rj >= r0 else x
 
     land = ()          # radii r_j to be met by a step and stored, rising
     land_tol = 1e-3
@@ -473,18 +452,19 @@ def main():
     p.add_argument("--oh", type=float, default=0.03, help="Ohnesorge number of the liquid from this start on; the gas is unchanged")
     p.add_argument("--pocket-empty", action="store_true", help="no gas: the trapped pocket stays at the outside pressure, its volume free")
     p.add_argument("--sigma", type=float, default=1.0, help="surface tension of both surfaces from this start on, over that of the units")
+    p.add_argument("--no-capillary-step", action="store_true", help="drop the capillary step limit; only with --sigma 0")
     p.add_argument("--sigma-step", type=float, default=1.0, help="control: step limit at least as tight as at this surface tension")
     p.add_argument("--state-wall-s", type=float, default=math.inf, help="write a restart state at least this often (wall clock) and after each --land radius")
-    p.add_argument("--pocket-step-sigma", type=float, default=None, help="tension in the capillary step limit at the pocket's neck; default: at least that of the units")
-    p.add_argument("--floor-line", default="", help="A,B,R0: from the jet radius R0 on no element smaller than A + B r_j is asked for")
     p.add_argument("--land", default="", help="comma-separated radii r_j to be met by a step and stored")
     p.add_argument("--resume", type=Path, help="continue a run from this saved state (.dump, its .json beside it); "
                    "every other argument as in the run that wrote it, --r-j-end, --dt-scale and --max-wall-s free")
     a = p.parse_args()
+    if a.no_capillary_step and a.sigma != 0:
+        raise SystemExit("refused: --no-capillary-step needs --sigma 0")
     if a.resume:
         meta = json.loads(a.resume.with_suffix(".json").read_text())
         then = json.loads((a.resume.resolve().parents[1] / "transfer.json").read_text())["args"]
-        free = {"out", "r_j_end", "max_wall_s", "resume", "dt_scale", "save_at", "land", "state_wall_s", "pocket_step_sigma", "floor_line"}
+        free = {"out", "r_j_end", "max_wall_s", "resume", "dt_scale", "save_at", "land", "state_wall_s", "no_capillary_step"}
         other = {k: (then.get(k), str(v)) for k, v in vars(a).items() if k not in free and then.get(k, str(v)) != str(v)}
         if other:
             raise SystemExit(f"refused: not the arguments of the run that wrote the state: {other}")
@@ -534,12 +514,12 @@ def main():
                   surface_grading=a.h_scale * res.surface_grading, buffer_elements=res.buffer_elements / a.h_scale)
     if a.gas > 0:
         # the gas viscosity is given over the liquid's at Oh 0.03: another liquid viscosity does not change the gas
-        pb = TwoPhaseProblem(Physics(ohnesorge=a.oh, sigma=a.sigma, sigma_step=a.sigma_step), mesh=res, main=main_pts, pocket=pocket,
+        pb = TwoPhaseProblem(Physics(ohnesorge=a.oh, sigma=a.sigma, sigma_step=a.sigma_step, capillary_step=not a.no_capillary_step), mesh=res, main=main_pts, pocket=pocket,
                              rho_ratio=1e-3 * a.gas * a.gas_density,
                              mu_ratio=0.02 * a.gas * a.gas_viscosity * (0.03 / a.oh))
         fields = (S.velocity("liquid"), S.velocity("gas"))
     else:
-        pb = HybridProblem(Physics(ohnesorge=a.oh, sigma=a.sigma, sigma_step=a.sigma_step), mesh=res, main=main_pts, pocket=pocket)
+        pb = HybridProblem(Physics(ohnesorge=a.oh, sigma=a.sigma, sigma_step=a.sigma_step, capillary_step=not a.no_capillary_step), mesh=res, main=main_pts, pocket=pocket)
         pb.pocket_empty = a.pocket_empty
         fields = (S.velocity("liquid"),)
     pb.before = bool(necks)
@@ -557,8 +537,6 @@ def main():
         d = HandoverDriver(pb, drv, out)
         d.r_pocket_cut, d.cut_extend, d.dt_project, d.recut_width = a.r_pocket_cut, a.cut_extend, a.dt_project, a.recut_width
         d.state_wall_s = a.state_wall_s
-        d.pocket_step_sigma = a.pocket_step_sigma
-        d.floor_line = tuple(float(x) for x in a.floor_line.split(",")) if a.floor_line else None
         d.land = tuple(sorted(float(x) for x in a.land.split(",") if x))
         d.save_at = sorted(float(x) for x in a.save_at.split(",") if x)
         st = d.state
