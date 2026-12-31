@@ -1,6 +1,6 @@
-# gasfree-collapse
+# gasfree-closing-v2
 
-Gas-free finite-element solver: collapse from t = 0 to a closing neck.
+Gas-free solver: closing neck, cut at 5e-4 and jet.
 
 Used for: Fig. 15. Figure numbers are those of the draft of 31 December 2026.
 

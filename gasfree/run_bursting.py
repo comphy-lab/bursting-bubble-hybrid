@@ -61,7 +61,51 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-wall-s", type=float, default=None)
     p.add_argument("--r-cut", type=float, default=5e-4,
                    help="cut radius of the neck; 0 stops at the pinch-off approach instead")
-    p.add_argument("--no-cut-taper", action="store_true")
+    p.add_argument("--pocket-fold-stop", type=float, default=None,
+                   help="the pocket below the neck counts as closed when a fold of the cavity "
+                        "bottom is narrower than this many element lengths (default: 2, the "
+                        "fold criterion of the library)")
+    p.add_argument("--fold-cut-margin", type=float, default=1.3,
+                   help="effective cut radius of a cut triggered by the pocket closing, in neck "
+                        "radii (at least --r-cut)")
+    p.add_argument("--fold-cut-factor", type=float, default=4.0,
+                   help="the pocket closing triggers the cut only while the neck is narrower "
+                        "than this many cut radii")
+    p.add_argument("--pocket-corner", choices=("cut", "join", "none"), default="cut",
+                   help="the closing gas wedge at the floor-wall corner below the neck: cut the "
+                        "neck there (stage 1), join its faces and go on, or leave it (diagnostic)")
+    p.add_argument("--corner-ratio", type=float, default=4.0,
+                   help="the wedge counts as closing when node pairs across it are closer than "
+                        "their arclength separation over this ratio (4: 29 degrees)")
+    p.add_argument("--corner-trim", type=float, default=1.0,
+                   help="removal radius of a corner join, in units of the default")
+    p.add_argument("--corner-keep-surface-velocity", action="store_true")
+    p.add_argument("--pocket-end", choices=("cut", "absorb"), default="cut",
+                   help="a corner join that would reach the neck: refuse it and cut the neck "
+                        "there, or let it take the neck and go on to a cut of the floor")
+    p.add_argument("--free-jet-aspect", type=float, default=None,
+                   help="start the jet phase without a cut once the free surface on the axis "
+                        "stands this many jet-base radii above the jet base and above the neck")
+    p.add_argument("--recut", action="store_true",
+                   help="after the first cut, cut again whenever a gas neck or the base of a "
+                        "young jet is still closing below the cut scale")
+    p.add_argument("--rise-tol", type=float, default=None,
+                   help="the tip must stand this far above the jet base for the jet to count as "
+                        "born (default: 0.05 cut radii)")
+    p.add_argument("--floor-neck-fraction", type=float, default=None,
+                   help="the size floor follows the bottom scale (neck radius, floor edge, then "
+                        "the jet-base radius): this fraction of it over --elements-per-scale, "
+                        "between --h-floor and --h-floor-start")
+    p.add_argument("--h-floor-start", type=float, default=None,
+                   help="the size floor before the neck (with --floor-neck-fraction)")
+    p.add_argument("--snapshot-rn-decades", type=float, default=0.05)
+    p.add_argument("--post-scale", choices=("cut", "local"), default="cut",
+                   help="local scale of the capillary step limit after the cut: capped at the "
+                        "cut radius (stage 1) or following the jet base and the tip")
+    p.add_argument("--post-rate", type=float, default=0.01,
+                   help="with --post-scale local: relative growth of r_j per step at most this")
+    p.add_argument("--r-j-end", type=float, default=None,
+                   help="stop once the jet-base radius has reached this")
     p.add_argument("--no-fold-merge", action="store_true")
     p.add_argument("--no-tip-trim", action="store_true")
     p.add_argument("--no-tip-pit", action="store_true")
@@ -96,7 +140,8 @@ def build_parser() -> argparse.ArgumentParser:
 POSITIVE = ("t_end", "t_post_end", "elements_per_scale", "elements_per_gap", "h_interface",
             "h_far", "h_max", "grading", "surface_grading", "h_floor", "courant", "capillary",
             "scale_rate", "dt_max", "refine_ratio", "coarsen_count", "snapshot_dt",
-            "snapshot_dt_post", "snapshot_decades", "state_dt")
+            "snapshot_dt_post", "snapshot_decades", "state_dt", "corner_trim", "post_rate",
+            "snapshot_rn_decades")
 
 
 def option_problems(args: argparse.Namespace) -> list[str]:
@@ -113,8 +158,24 @@ def option_problems(args: argparse.Namespace) -> list[str]:
         problems.append("--post-scale-floor must lie in [0, 1]")
     if args.buffer_elements < 0 or args.trim_length < 0:
         problems.append("--buffer-elements and --trim-length must be non-negative")
+    if args.pocket_fold_stop is not None and not args.pocket_fold_stop > 0:
+        problems.append("--pocket-fold-stop must be positive")
+    if not args.fold_cut_margin > 1 or not args.fold_cut_factor > 0:
+        problems.append("--fold-cut-margin must exceed 1 and --fold-cut-factor be positive")
     if args.max_wall_s is not None and not args.max_wall_s > 0:
         problems.append("--max-wall-s must be positive")
+    if not (math.isfinite(args.corner_ratio) and args.corner_ratio > 1):
+        problems.append("--corner-ratio must exceed 1")
+    for name in ("floor_neck_fraction", "h_floor_start", "r_j_end", "free_jet_aspect",
+                 "rise_tol"):
+        value = getattr(args, name)
+        if value is not None and not (math.isfinite(value) and value > 0):
+            problems.append(f"--{name.replace('_', '-')} must be finite and positive")
+    if args.h_floor_start is not None and math.isfinite(args.h_floor_start):
+        if args.floor_neck_fraction is None:
+            problems.append("--h-floor-start needs --floor-neck-fraction")
+        if not args.h_floor <= args.h_floor_start <= args.h_interface:
+            problems.append("need --h-floor <= --h-floor-start <= --h-interface")
     if not args.h_floor <= args.h_interface <= args.h_far <= args.h_max:
         problems.append("need --h-floor <= --h-interface <= --h-far <= --h-max")
     return problems
@@ -138,7 +199,8 @@ def settings(args: argparse.Namespace):
     drv = BurstingSettings(
         t_end=args.t_end, t_post_end=args.t_post_end, max_steps=args.max_steps,
         max_wall_s=args.max_wall_s, r_cut=args.r_cut if args.r_cut > 0 else None,
-        cut_taper=not args.no_cut_taper, fold_merge=not args.no_fold_merge,
+        fold_merge=not args.no_fold_merge, pocket_fold_stop=args.pocket_fold_stop,
+        fold_cut_margin=args.fold_cut_margin, fold_cut_factor=args.fold_cut_factor,
         tip_trim=not args.no_tip_trim, tip_pit=not args.no_tip_pit,
         trim_length=args.trim_length, elements_per_scale=args.elements_per_scale,
         h_floor=args.h_floor, post_scale_floor=args.post_scale_floor, courant=args.courant,
@@ -146,7 +208,15 @@ def settings(args: argparse.Namespace):
         refine_ratio=args.refine_ratio, coarsen_count=args.coarsen_count,
         snapshot_dt=args.snapshot_dt, snapshot_dt_post=args.snapshot_dt_post,
         snapshot_decades=args.snapshot_decades, state_dt=args.state_dt,
-        field_snapshots=not args.no_field_snapshots)
+        field_snapshots=not args.no_field_snapshots,
+        pocket_corner=args.pocket_corner, corner_ratio=args.corner_ratio,
+        corner_trim=args.corner_trim,
+        corner_keep_surface_velocity=args.corner_keep_surface_velocity,
+        pocket_end=args.pocket_end, free_jet_aspect=args.free_jet_aspect,
+        rise_tol=args.rise_tol, recut=args.recut,
+        floor_neck_fraction=args.floor_neck_fraction, h_floor_start=args.h_floor_start,
+        snapshot_rn_decades=args.snapshot_rn_decades, post_scale=args.post_scale,
+        post_rate=args.post_rate, r_j_end=args.r_j_end)
     return res, drv
 
 
