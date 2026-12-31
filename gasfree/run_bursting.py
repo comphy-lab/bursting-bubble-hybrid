@@ -137,8 +137,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--snapshot-decades", type=float, default=0.1)
     p.add_argument("--state-dt", type=float, default=0.05)
     p.add_argument("--no-field-snapshots", action="store_true")
-    p.add_argument("--sigma", type=float, choices=(0.0, 1.0), default=1.0,
-                   help="surface-stress coefficient in capillary units: 0 switches it off")
+    p.add_argument("--sigma", type=float, default=1.0,
+                   help="surface-stress coefficient in capillary units, in [0, 1]: 0 switches it off; the viscosity is unchanged")
     p.add_argument("--check", action="store_true")
     return p
 
@@ -231,6 +231,8 @@ def solve(args: argparse.Namespace, case: dict, restart: Path | None) -> dict:
     from bursting_fem.parameters import Physics
     from bursting_fem.problem import BurstingProblem
 
+    if not 0.0 <= args.sigma <= 1.0:
+        raise SystemExit("--sigma must lie in [0, 1]")
     physics = dataclasses.replace(Physics.from_case(case["physics"]), sigma=args.sigma)
     res, drv = settings(args)
     out = args.out.resolve()
