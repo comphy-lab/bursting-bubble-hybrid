@@ -307,7 +307,7 @@ int main(int argc, char *argv[]) {
   fErr = params.fErr;
   VelErr = params.VelErr;
   KErr = params.KErr;
-  tsnap = params.tsnap;
+  tsnap = params.tsnap*(getenv ("TSNAPFAC") ? atof (getenv ("TSNAPFAC")) : 1.);   // CHANGE 3: interval of the first save after a restart (then the level rule sets it)
 
   // Drill trigger knobs
   drillAMR            = params.drillAMR;
