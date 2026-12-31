@@ -141,6 +141,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="surface-stress coefficient in capillary units, in [0, 100]: 0 switches it off; the viscosity is unchanged")
     p.add_argument("--snapshot-tau", type=float, nargs="+", default=[],
                    help="times since the cut that are met exactly by a step and stored")
+    p.add_argument("--viscosity-factor", type=float, default=1.0,
+                   help="the liquid viscosity of the case times this, from the restart on, in (0, 10]")
     p.add_argument("--check", action="store_true")
     return p
 
@@ -236,7 +238,11 @@ def solve(args: argparse.Namespace, case: dict, restart: Path | None) -> dict:
 
     if not 0.0 <= args.sigma <= 100.0:
         raise SystemExit("--sigma must lie in [0, 100]")
-    physics = dataclasses.replace(Physics.from_case(case["physics"]), sigma=args.sigma)
+    if not 0.0 < args.viscosity_factor <= 10.0:
+        raise SystemExit("--viscosity-factor must lie in (0, 10]")
+    physics = Physics.from_case(case["physics"])
+    physics = dataclasses.replace(physics, sigma=args.sigma,
+                                  ohnesorge=physics.ohnesorge * args.viscosity_factor)
     res, drv = settings(args)
     out = args.out.resolve()
     (out / "parameters.json").write_text(json.dumps(
