@@ -1,6 +1,6 @@
-# gasfree-tension-v2
+# gasfree-tension-v3
 
-Gas-free solver: reduced surface tension after the cut.
+Gas-free solver: raised surface tension, states stored at given times.
 
 Used for: Figs. 13, 14. Figure numbers are those of the draft of 31 December 2026.
 

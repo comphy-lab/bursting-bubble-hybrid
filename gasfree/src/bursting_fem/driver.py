@@ -181,6 +181,8 @@ class BurstingSettings(DriverSettings):
     h_floor_start: float | None = None
     # before the cut, also write a profile whenever the neck radius changes by this many decades
     snapshot_rn_decades: float = 0.05
+    # times since the cut met exactly by a step and stored (the last two gaps before one are halved)
+    snapshot_tau: tuple = ()
     # the local scale of the capillary step limit after the cut: "cut" caps it at r_cut (the
     # library, stage 1); "local" lets it follow the jet-base radius and the tip radius of
     # curvature, with the growth of the jet-base radius per step limited to post_rate
@@ -1063,7 +1065,25 @@ class BurstingDriver(CollapseDriver):
         if st.phase == "post" and s.post_scale == "local":
             dt = self._growth_limited(dt, t, m)
         dt = self._rate_limited(dt, t, m)
-        return min(dt, s.growth * st.dt_prev) if st.dt_prev is not None else min(dt, s.dt0)
+        dt = min(dt, s.growth * st.dt_prev) if st.dt_prev is not None else min(dt, s.dt0)
+        return self._to_wanted_time(dt, t)
+
+    def _to_wanted_time(self, dt: float, t: float) -> float:
+        """``dt`` shortened so that a step ends at the next time of ``snapshot_tau``."""
+        s, st = self.s, self.state
+        if st.phase != "post" or not math.isfinite(st.t_cut):
+            return dt
+        for tau in s.snapshot_tau:
+            gap = tau - (t - st.t_cut)
+            if gap > 1e-6 * tau:
+                return gap if dt >= gap else (0.5 * gap if dt > 0.5 * gap else dt)
+        return dt
+
+    def _wanted_time_reached(self) -> bool:
+        st = self.state
+        if st.phase != "post" or not math.isfinite(st.t_cut):
+            return False
+        return any(abs(self._t() - st.t_cut - tau) <= 1e-6 * tau for tau in self.s.snapshot_tau)
 
     def _growth_limited(self, dt: float, t: float, m: dict) -> float:
         """``dt`` limited by the relative growth of the rate scale (the jet-base radius) per step,
@@ -1171,6 +1191,9 @@ class BurstingDriver(CollapseDriver):
             if geometry_stop is not None:
                 stop = geometry_stop
                 break
+            if self._wanted_time_reached():
+                self._snapshot(m, "wanted-time")
+                self.save_state()
             self._maybe_snapshot(m)
             if self._maybe_remesh(m) or self._quality_rebuild(m, len(subs)):
                 m = self.measure()

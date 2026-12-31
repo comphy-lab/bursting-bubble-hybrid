@@ -138,7 +138,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--state-dt", type=float, default=0.05)
     p.add_argument("--no-field-snapshots", action="store_true")
     p.add_argument("--sigma", type=float, default=1.0,
-                   help="surface-stress coefficient in capillary units, in [0, 1]: 0 switches it off; the viscosity is unchanged")
+                   help="surface-stress coefficient in capillary units, in [0, 100]: 0 switches it off; the viscosity is unchanged")
+    p.add_argument("--snapshot-tau", type=float, nargs="+", default=[],
+                   help="times since the cut that are met exactly by a step and stored")
     p.add_argument("--check", action="store_true")
     return p
 
@@ -222,7 +224,8 @@ def settings(args: argparse.Namespace):
         rise_tol=args.rise_tol, recut=args.recut, post_pits=args.post_pits,
         floor_neck_fraction=args.floor_neck_fraction, h_floor_start=args.h_floor_start,
         snapshot_rn_decades=args.snapshot_rn_decades, post_scale=args.post_scale,
-        post_rate=args.post_rate, r_j_end=args.r_j_end)
+        post_rate=args.post_rate, r_j_end=args.r_j_end,
+        snapshot_tau=tuple(sorted(args.snapshot_tau)))
     return res, drv
 
 
@@ -231,8 +234,8 @@ def solve(args: argparse.Namespace, case: dict, restart: Path | None) -> dict:
     from bursting_fem.parameters import Physics
     from bursting_fem.problem import BurstingProblem
 
-    if not 0.0 <= args.sigma <= 1.0:
-        raise SystemExit("--sigma must lie in [0, 1]")
+    if not 0.0 <= args.sigma <= 100.0:
+        raise SystemExit("--sigma must lie in [0, 100]")
     physics = dataclasses.replace(Physics.from_case(case["physics"]), sigma=args.sigma)
     res, drv = settings(args)
     out = args.out.resolve()
