@@ -105,6 +105,9 @@ class HandoverDriver(BurstingDriver):
         m = super().measure()
         if self.pb.pocket_points is not None:
             self._measure_pocket(m)
+        r = m.get("r_j", math.nan)
+        if self.floor_line is not None and self.state.phase == "post" and math.isfinite(r) and not r <= self._floor_rj:
+            self._floor_rj = r; self._apply_floor()     # rises only; holds from the next measurement and rebuild on
         return m
 
     def _measure_pocket(self, m):
@@ -139,6 +142,19 @@ class HandoverDriver(BurstingDriver):
         return min(dt, 0.25 * self.s.courant * p["neck_r"] / -p["neck_ur"]) if p["neck_ur"] < 0 else dt
 
     pocket_step_sigma = None
+
+    # smallest element of the liquid surface at a grown jet: a + b r_j, never below the parent's floor. With the
+    # line laid through the sigma_0 run's own smallest elements a weaker tension is resolved as finely as that run,
+    # not finer. The smallest scale resolved, elements_per_scale of these, moves with it.
+    floor_line = None
+    _floor_rj = math.nan
+
+    def _scale_floor(self):
+        x = super()._scale_floor()
+        if self.floor_line is None or not math.isfinite(self._floor_rj):
+            return x
+        a, b, r0 = self.floor_line
+        return max(x, self.s.elements_per_scale * (a + b * self._floor_rj)) if self._floor_rj >= r0 else x
 
     land = ()          # radii r_j to be met by a step and stored, rising
     land_tol = 1e-3
@@ -460,6 +476,7 @@ def main():
     p.add_argument("--sigma-step", type=float, default=1.0, help="control: step limit at least as tight as at this surface tension")
     p.add_argument("--state-wall-s", type=float, default=math.inf, help="write a restart state at least this often (wall clock) and after each --land radius")
     p.add_argument("--pocket-step-sigma", type=float, default=None, help="tension in the capillary step limit at the pocket's neck; default: at least that of the units")
+    p.add_argument("--floor-line", default="", help="A,B,R0: from the jet radius R0 on no element smaller than A + B r_j is asked for")
     p.add_argument("--land", default="", help="comma-separated radii r_j to be met by a step and stored")
     p.add_argument("--resume", type=Path, help="continue a run from this saved state (.dump, its .json beside it); "
                    "every other argument as in the run that wrote it, --r-j-end, --dt-scale and --max-wall-s free")
@@ -467,7 +484,7 @@ def main():
     if a.resume:
         meta = json.loads(a.resume.with_suffix(".json").read_text())
         then = json.loads((a.resume.resolve().parents[1] / "transfer.json").read_text())["args"]
-        free = {"out", "r_j_end", "max_wall_s", "resume", "dt_scale", "save_at", "land", "state_wall_s", "pocket_step_sigma"}
+        free = {"out", "r_j_end", "max_wall_s", "resume", "dt_scale", "save_at", "land", "state_wall_s", "pocket_step_sigma", "floor_line"}
         other = {k: (then.get(k), str(v)) for k, v in vars(a).items() if k not in free and then.get(k, str(v)) != str(v)}
         if other:
             raise SystemExit(f"refused: not the arguments of the run that wrote the state: {other}")
@@ -541,6 +558,7 @@ def main():
         d.r_pocket_cut, d.cut_extend, d.dt_project, d.recut_width = a.r_pocket_cut, a.cut_extend, a.dt_project, a.recut_width
         d.state_wall_s = a.state_wall_s
         d.pocket_step_sigma = a.pocket_step_sigma
+        d.floor_line = tuple(float(x) for x in a.floor_line.split(",")) if a.floor_line else None
         d.land = tuple(sorted(float(x) for x in a.land.split(",") if x))
         d.save_at = sorted(float(x) for x in a.save_at.split(",") if x)
         st = d.state
