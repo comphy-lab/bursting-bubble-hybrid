@@ -154,6 +154,7 @@ class HybridMesh(BurstingMesh):
 class HybridProblem(BurstingProblem):
     pocket_floor = 3e-5
     before = False    # the state is taken before the cavity has closed
+    pocket_empty = False   # without gas: the pocket keeps the pressure outside (zero) and its volume is free, not held
 
     def __init__(self, physics, *, mesh, main, pocket=None):
         super().__init__(physics, mesh=mesh, shape=GivenShape(main))
@@ -193,13 +194,14 @@ class HybridProblem(BurstingProblem):
         eqs += surf @ "interface"
         if self.pocket_points is not None:
             self._pocket_volume = self.define_global_parameter(_pocket_volume=0.0)
-            self.add_equations(GlobalLagrangeMultiplier(pocket_pressure=self._pocket_volume)
+            self.add_equations(GlobalLagrangeMultiplier(pocket_pressure=0 if self.pocket_empty else self._pocket_volume)
                                @ "globals")
             p_gas = var("pocket_pressure", domain="globals")
             half = var("coordinate_x") * var("normal_x") / 2   # -dV of the gas
             pk = NavierStokesFreeSurface(surface_tension=ph.surface_tension,
                                          additional_normal_traction=p_gas)
-            pk += WeakContribution(half, testfunction("pocket_pressure", domain="globals"))
+            # held: the volume equals its target; empty: the pressure times the surface's area is zero
+            pk += WeakContribution(p_gas if self.pocket_empty else half, testfunction("pocket_pressure", domain="globals"))
             pk += IntegralObservables(pocket_area=1, pocket_gas=-half)
             pk += FreeSurfaceMeetsAxis() @ "axis"
             pk += ProjectedArclengthChart(start_near_point=(0.0, -1000.0))

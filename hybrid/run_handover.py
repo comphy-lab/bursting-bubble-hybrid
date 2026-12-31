@@ -414,6 +414,7 @@ def main():
     p.add_argument("--gas-density", type=float, default=1.0, help="further factor on the density of the meshed gas")
     p.add_argument("--gas-viscosity", type=float, default=1.0, help="further factor on the viscosity of the meshed gas")
     p.add_argument("--oh", type=float, default=0.03, help="Ohnesorge number of the liquid from this start on; the gas is unchanged")
+    p.add_argument("--pocket-empty", action="store_true", help="no gas: the trapped pocket stays at the outside pressure, its volume free")
     p.add_argument("--sigma", type=float, default=1.0, help="surface tension of both surfaces from this start on, over that of the units")
     p.add_argument("--resume", type=Path, help="continue a run from this saved state (.dump, its .json beside it); "
                    "every other argument as in the run that wrote it, --r-j-end, --dt-scale and --max-wall-s free")
@@ -446,6 +447,8 @@ def main():
         rec["pocket"] = {"volume_cells": c["volume_cells"], "volume_curve": vol, "offset_cells": delta / c["h"]}
         if a.pocket == "cup":
             pocket = cup_only(pocket)
+    if a.pocket_empty and a.gas > 0:
+        raise SystemExit("an empty pocket is for runs without gas")
     n = 18.0 / a.h_scale
     smallest = necks[-1] if necks else a.cut
     h_floor = (min(1.4e-5, smallest / 18) if smallest else 1.4e-5) * a.h_scale
@@ -475,6 +478,7 @@ def main():
         fields = (S.velocity("liquid"), S.velocity("gas"))
     else:
         pb = HybridProblem(Physics(ohnesorge=a.oh, sigma=a.sigma), mesh=res, main=main_pts, pocket=pocket)
+        pb.pocket_empty = a.pocket_empty
         fields = (S.velocity("liquid"),)
     pb.before = bool(necks)
     # five elements per cut radius at least on the pocket's cap; unchanged for cuts of 1.5e-4 and wider
