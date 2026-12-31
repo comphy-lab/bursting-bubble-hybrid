@@ -207,13 +207,13 @@ Compared with `twofluid-tension-v1` to `-v3`, `main` also has these parts of `hy
 
 - the closed end of a gas pocket accepts an old top that crosses itself;
 - after a refused later cut, the wait of ten steps survives a restart;
-- the first mesh after a cut, which is thrown away, is solved to a looser tolerance;
+- on the first mesh, which is thrown away, a node may lie up to one element outside the stored state when its velocity is interpolated;
 - the output also has the axial speed 25 neck radii above and below the neck, and the terms of the stress balance at its wall.
 
 The first two can change a run in which the pocket breaks up or a later cut is refused. The short comparisons below stop before that.
 
 `basilisk/first-stage.c` differs from the runs in one place: every process now decides to stop when the kinetic energy
-passes its limits or the tip pinches. Before, only the first one did, and a run with MPI then hung.
+passes its limits or, with `drillStopAtTipPinch=1`, when the tip pinches. Before, only the first one did, and a run with MPI then hung.
 
 ## Origin of the Basilisk files
 
@@ -236,7 +236,7 @@ by C. Pairetti (Basilisk sandbox). `hy.h` and `hyout.h` were written for this me
   to 2e-7 or better, the first two runs to 1e-11. No run has been repeated in full. For a result behind a figure, use the tag.
 - The exact Basilisk commit of the runs is not recorded, only the version.
 - How the common state at t = 0 of the stored runs was built is not recorded. Step 1 is the way the code provides.
-- The header files behind `basilisk-oh0.030-5cells` are not recorded.
+- Which version of `params.h` the run behind `basilisk-oh0.030-5cells` had is not recorded.
 - The steps of the first stage and the choice of its last state are done by hand here. The job scripts of the runs are not included.
 
 ## Licence
