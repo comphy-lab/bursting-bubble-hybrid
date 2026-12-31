@@ -11,8 +11,9 @@ Units: lengths in bubble radii R, velocities in V = (σ/(ρR))^½, times in R/V,
 Oh = μ/(ρσR)^½ is the Ohnesorge number of the liquid, r_n the neck radius, r_j the radius of the jet
 base. The gas has 1e-3 of the density and 0.02 of the viscosity of the liquid.
 
-**The finite-element part does not run from this repository alone.** It imports two private
-libraries, named under [Install](#install). The Basilisk part is complete.
+**The finite-element part needs one more repository:** the library
+[singular-jets-gravity](https://github.com/comphy-lab/singular-jets-gravity), see [Install](#install).
+The Basilisk part is complete.
 
 ## The method in steps
 
@@ -48,16 +49,12 @@ Python 3.13 and [uv](https://docs.astral.sh/uv/):
 
     uv sync
 
-The two libraries are not installed. Check them out at these commits, in `libs/`:
+The library is not installed. Check it out at this commit, in `libs/`:
 
     git clone https://github.com/comphy-lab/singular-jets-gravity libs/singular-jets-gravity
     git -C libs/singular-jets-gravity checkout 1b273dc990952be0a32e7f67853bec6374c73cb3
-    git clone https://github.com/comphy-lab/singular-geometry-collapse libs/singular-geometry-collapse
-    git -C libs/singular-geometry-collapse checkout 397d2143cea519e210474cf976b3227147efaf3c
 
-Both are private; ask the authors for access. Checkouts elsewhere are found through
-`GRAVITY_COLLAPSE_SRC` and `SINGULAR_GEOMETRY_SRC`, each set to the `src` folder. The gas-free mode
-needs only the first.
+A checkout elsewhere is found through `GRAVITY_COLLAPSE_SRC`, set to its `src` folder.
 
 Basilisk: `qcc` from [basilisk.fr](http://basilisk.fr) and an MPI compiler. The runs used the version
 of 21 May 2026 and OpenMPI 4.1.6.
@@ -181,7 +178,9 @@ numbers are those of the draft of 31 December 2026.
 | `basilisk-first-stage-v2` | Basilisk, first stage: as v1, with an adjustable first interval between saved states | Figs. 4, 6, 9, 10, 11, 12, 13, 14 |
 | `basilisk-approach` | Basilisk, second stage: collapse up to the state the finite-element code starts from | Figs. 4, 6, 9, 10, 11, 12, 13, 14 |
 
-The two libraries are the same for all of them.
+The library singular-jets-gravity is the same for all of them. The hybrid and two-fluid tags also import one
+function from singular-geometry-collapse at a commit that is not published. `main` has it, unchanged, in `fem/nodeshift.py`.
+To run such a tag, put that file on the Python path as `singular_geometry/twofluid_newton.py`, beside an empty `singular_geometry/__init__.py`.
 
 This table holds where a tag's own `VERSION.md` or commit message names other figures: those follow an older numbering.
 Which run drew which curve is recorded in the repository of the figures.
@@ -193,7 +192,8 @@ by hand:
 
 - from `twofluid-tension-v1` to `-v3`: `--sigma-step`, `--land`, `--state-wall-s`, `--pocket-step-sigma`;
 - from `gasfree-tension-v4`: the gas-free runner with `--sigma`, `--snapshot-tau`, `--viscosity-factor`;
-- new: `--max-steps` in `run_handover.py`, the search for the libraries, and the pyoomph pin read from this repository.
+- new: `--max-steps` in `run_handover.py`, the search for the library, `fem/nodeshift.py` in place of a second library, and the
+  pyoomph pin read from this repository.
 
 The numerics of both modes are kept where they differed. The capillary step limit of the gas-free mode
 does not follow the surface tension; that of the hybrid does above 1. The second, narrower attempt to
@@ -226,7 +226,7 @@ by C. Pairetti (Basilisk sandbox). `hy.h` and `hyout.h` were written for this me
 ## What can be repeated
 
 - With Basilisk alone: steps 1 to 3.
-- With the two libraries as well: every step, and the gas-free mode.
+- With the library as well: every step, and the gas-free mode.
 - The stored states and run data are not in this repository.
 
 ## Known gaps

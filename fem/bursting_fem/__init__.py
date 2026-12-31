@@ -22,12 +22,9 @@ import os
 import sys
 from pathlib import Path
 
-# the two libraries are not installed packages: an environment variable names the ``src`` folder of
-# each checkout, or the checkouts lie in ``libs/`` at the top of this repository
+# the library is not an installed package: an environment variable names the ``src`` folder of its
+# checkout, or the checkout lies in ``libs/`` at the top of this repository
 LIBS = Path(__file__).resolve().parents[2] / "libs"
 GRAVITY_SRC = Path(os.environ.get("GRAVITY_COLLAPSE_SRC") or LIBS / "singular-jets-gravity" / "src")
-GEOMETRY_SRC = Path(os.environ.get("SINGULAR_GEOMETRY_SRC")
-                    or LIBS / "singular-geometry-collapse" / "src")
-for _src in (GEOMETRY_SRC, GRAVITY_SRC):
-    if _src.is_dir() and str(_src) not in sys.path:
-        sys.path.insert(0, str(_src))
+if GRAVITY_SRC.is_dir() and str(GRAVITY_SRC) not in sys.path:
+    sys.path.insert(0, str(GRAVITY_SRC))

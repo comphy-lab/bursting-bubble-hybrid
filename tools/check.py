@@ -29,7 +29,7 @@ WANTED = """README.md LICENSE pyproject.toml pins.lock sources.csv versions.csv
 basilisk/first-stage.c basilisk/approach.c basilisk/hy.h basilisk/hyout.h basilisk/DataFiles/Bo0.0000.dat
 basilisk/src-local/params.h basilisk/src-local/adapt_wavelet_limited.h basilisk/src-local/adapt_wavelet_band.h
 examples/first-stage.params examples/legs.txt examples/second-stage.params examples/hybrid.params
-fem/run_handover.py fem/run_bursting.py fem/cases/bursting_oh0p03.json fem/bursting_fem/__init__.py
+fem/run_handover.py fem/run_bursting.py fem/nodeshift.py fem/cases/bursting_oh0p03.json fem/bursting_fem/__init__.py
 tools/compare_code.py tools/neck.py tests/test_merge.py""".split()
 
 
@@ -103,8 +103,7 @@ def libraries(pins):
     import bursting_fem
     found = True
     for name, src, package, variable in (
-            ("singular-jets-gravity", bursting_fem.GRAVITY_SRC, "gravity_collapse", "GRAVITY_COLLAPSE_SRC"),
-            ("singular-geometry-collapse", bursting_fem.GEOMETRY_SRC, "singular_geometry", "SINGULAR_GEOMETRY_SRC")):
+            ("singular-jets-gravity", bursting_fem.GRAVITY_SRC, "gravity_collapse", "GRAVITY_COLLAPSE_SRC"),):
         want = pins[name]["commit"]
         if not (src / package / "__init__.py").is_file():
             say("MISSING", f"library {name} at {want[:12]}: set {variable} to its src folder, or check it out in libs/{name}")

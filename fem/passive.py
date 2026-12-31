@@ -27,7 +27,7 @@ from gravity_collapse.meshguard import (NodalState, boundary_mask, element_nodes
                                         straightening_shifts)
 from gravity_collapse.problem import TIME_OFFSET
 from gravity_collapse.selfcontact import InterfaceSelfIntersection, check_simple
-from singular_geometry.twofluid_newton import shift_positions
+from nodeshift import shift_positions
 
 
 def mirrored(chain):

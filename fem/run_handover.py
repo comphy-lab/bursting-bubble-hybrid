@@ -8,7 +8,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import numpy as np
-import bursting_fem  # noqa: F401  (puts the two libraries on the path)
+import bursting_fem  # noqa: F401  (puts the library on the path)
 from bursting_fem.driver import BurstingDriver, DECLARED_STOPS
 from gravity_collapse.driver import axis_crossings
 from bursting_fem.parameters import Physics
