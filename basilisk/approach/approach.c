@@ -158,6 +158,7 @@ its provenance block) provides adapt_wavelet with a POSITION-DEPENDENT max
 level — the regional ceiling used post-inception (case-1009 lesson).
 */
 #include "adapt_wavelet_limited.h"
+#include "adapt_wavelet_band.h"
 
 /**
 ## Runtime Parameters
@@ -275,6 +276,8 @@ Geometry-tuned for case 1000: origin(-6,0), L0=10, free surface near z=0.
 #define DRILL_BASE_BUFFER 0.05  // full-resolution zone starts this far BELOW
                                 // z_base, keeping the base + flux plane inside
 
+#include "hy.h"
+
 /**
 ## Main Function
 
@@ -288,9 +291,13 @@ the run.
 - Maps the adaptive space/time knobs onto Basilisk's solver globals
 */
 int main(int argc, char *argv[]) {
+  if (on_exit (hy_on_exit, NULL)) hy_die ("no exit handler");
   // Parse and validate runtime configuration
   if (params_init(argc, argv, &params) != 0)
     return 1;
+#if _MPI
+  MPI_Bcast (&params, sizeof(params), MPI_BYTE, 0, MPI_COMM_WORLD);   // numbers only: all ranks go on with rank 0's values
+#endif
   if (!validate_params(&params)) {
     fprintf(ferr, "ERROR: Invalid parameters. Aborting.\n");
     return 1;
@@ -307,7 +314,8 @@ int main(int argc, char *argv[]) {
   fErr = params.fErr;
   VelErr = params.VelErr;
   KErr = params.KErr;
-  tsnap = params.tsnap*(getenv ("TSNAPFAC") ? atof (getenv ("TSNAPFAC")) : 1.);   // CHANGE 3: interval of the first save after a restart (then the level rule sets it)
+  tsnap = params.tsnap;
+  hy_params();
 
   // Drill trigger knobs
   drillAMR            = params.drillAMR;
@@ -347,7 +355,7 @@ int main(int argc, char *argv[]) {
 
   // Create a folder named intermediate where all the simulation snapshots are stored.
   char comm[80];
-  sprintf(comm, "mkdir -p intermediate");
+  sprintf(comm, "mkdir -p intermediate dumps");
   system(comm);
 
   // Name of the restart file. See writingFiles event.
@@ -369,6 +377,7 @@ int main(int argc, char *argv[]) {
     print_params(&params, ferr);
 
   run();
+  return hyFail;
 }
 
 /**
@@ -383,6 +392,7 @@ The function attempts to restore from a dump file first. If that fails:
 */
 event init(t = 0) {
   bool restored = false;
+  p.nodump = false;   // pressure in every dump, and restored from it
 #if _MPI // This is for supercomputers without OpenMP support
   if (!restore(file = dumpFile)) {
     fprintf(ferr, "Cannot restore from dump file '%s': MPI runs must start from a restart dump (distance.h init is MPI-incompatible). Aborting.\n", dumpFile);
@@ -438,20 +448,45 @@ event init(t = 0) {
   ever sets the latch, never clears it).
   */
   drillRestored = restored ? 1 : 0;
+  if (!restored) { fprintf(ferr, "ERROR: hybrid runs start from a dump only\n"); exit(1); }
+  hy_state(false);
+  /* The wall condition of p is a*fm/alpha. alpha is zero until the solver's own init, which runs after this one, so any boundary
+     refresh before that (restore, adapt) leaves 0/0 in the halo of p, and the first pressure solve spreads it everywhere.
+     Set alpha now, on the leaves (properties) and on every coarser level (restriction; the solver does that only inside its first
+     projection), and have the halos of p and pf rebuilt from the cell values. */
+  event ("properties");
+  restriction ((scalar *){alpha});
+  int badp = 0;
+  foreach(reduction(+:badp))
+    if (!isfinite(p[]) || fabs(p[]) > 1e20) badp++;
+  if (badp) { if (pid() == 0) fprintf(ferr, "ERROR: %d non-finite pressures in the restart dump\n", badp); exit(1); }
+  foreach() { p[] = p[]; pf[] = 0.; }
+  if (hyMode && !hyClosed && g_rn <= 0.) {
+    // bring the neck band onto its level BEFORE the first step (one level per pass)
+    g_rn = hyRn0; g_zn = hyZn0;
+    for (int k = 0; k < hyPass; k++) {
+      scalar KAPPA[];
+      curvature(f, KAPPA);
+      astats s = adapt_wavelet_band((scalar *){f, u.x, u.y, KAPPA},
+        (double[]){fErr, VelErr, VelErr, KErr}, hyMLFun, hyMINFun, MINlevel);
+      if (pid() == 0) fprintf(ferr, "hybrid: start mesh pass %d refined %d coarsened %d\n", k, s.nf, s.nc);
+      if (!s.nf) break;
+    }
+    foreach() { p[] = 0.; pf[] = 0.; }
+  }
   if (restored) {
-    FILE *fs = fopen("drillstate", "r");
-    if (fs) {
-      int jf, da, tp, sf;
-      int nread = fscanf(fs, "%d %d %d %d", &jf, &da, &tp, &sf);
-      if (nread >= 3) {
-        jetFormed = jf; drillArmed = da; tipPinched = tp;
-        // Legacy 3-field drillstate: assume the excursion already happened,
-        // which reproduces the pre-gate behaviour for old restarts.
-        baseSeenOffAxis = (nread == 4) ? sf : 1;
-        fprintf(ferr, "drillstate restored: jetFormed=%d drillArmed=%d tipPinched=%d baseSeenOffAxis=%d\n",
-                jetFormed, drillArmed, tipPinched, baseSeenOffAxis);
+    if (!hyHave) {   // hystate already holds these latches. Rank 0 reads, all get the same; every hybrid case has the file
+      int d[4] = {0, 0, 0, 1};
+      if (pid() == 0) {
+	FILE * fs = fopen ("drillstate", "r"); if (!fs) hy_die ("cannot open drillstate");
+	if (fscanf (fs, "%d %d %d %d", &d[0], &d[1], &d[2], &d[3]) != 4) hy_die ("drillstate cannot be read in full");
+	fclose (fs);
+	fprintf (ferr, "drillstate restored: jetFormed=%d drillArmed=%d tipPinched=%d baseSeenOffAxis=%d\n", d[0], d[1], d[2], d[3]);
       }
-      fclose(fs);
+#if _MPI
+      MPI_Bcast (d, 4, MPI_INT, 0, MPI_COMM_WORLD);
+#endif
+      jetFormed = d[0]; drillArmed = d[1]; tipPinched = d[2]; baseSeenOffAxis = d[3];
     }
     if (params.drillAssumeJet && !jetFormed) {
       jetFormed = 1;
@@ -467,8 +502,12 @@ event init(t = 0) {
   shape to MAXlevel, so the seed is MAXlevel and the drill coarsens down toward
   drillMaxlevelStart over the first few steps. With drillAMR off, pin MAXlevel.
   */
+  int deepest = depth();
+#if _MPI && !HYOLDSEED
+  MPI_Allreduce (MPI_IN_PLACE, &deepest, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);   // hybrid: depth() is this rank's own; all must start alike
+#endif
   maxlevelLocal = drillAMR
-    ? max(drillMaxlevelStart, min(MAXlevel, depth()))
+    ? max(drillMaxlevelStart, min(MAXlevel, deepest))
     : MAXlevel;
 }
 
@@ -525,9 +564,49 @@ int drillMLFun(double x, double y, double z) {
   return maxlevelLocal;
 }
 
+#if HYDEBUG
+void hy_bad (const char * where) {
+  for (scalar s in all) {
+    long bad = 0; double xb = HUGE, yb = HUGE, m = 0.; int lb = -1;
+    foreach (reduction(+:bad) reduction(min:xb) reduction(min:yb) reduction(max:lb) reduction(max:m)) {
+      if (!isfinite(s[])) { bad++; if (x < xb) xb = x; if (y < yb) yb = y; if (level > lb) lb = level; }
+      else if (fabs(s[]) > m && s[] != nodata) m = fabs(s[]);
+    }
+    if (pid() == 0 && bad) fprintf (ferr, "BAD %s i %d %s bad %ld x %g y %g lev %d max %g\n", where, iter, s.name, bad, xb, yb, lb, m);
+  }
+}
+void hy_deep (const char * where) {   // every level: active cells and the halo cells round them
+  scalar * l1 = list_concat (all, is_constant(alpha.x) ? NULL : (scalar *){alpha});
+  for (scalar s in l1) {
+    long bc = 0, bh = 0; int lc = 99, lh = 99; double xc = 0, yc = 0, xh = 0, yh = 0;
+    for (int l = 0; l <= depth(); l++) {
+      foreach_level (l, serial)
+	if (!isfinite(s[]) || fabs(s[]) > 1e25) { if (!bc) lc = l, xc = x, yc = y; bc++; }
+      foreach_halo (prolongation, l)
+	foreach_child()
+	  if (!isfinite(s[]) || fabs(s[]) > 1e25) { if (!bh) lh = level, xh = x, yh = y; bh++; }
+    }
+    if (bc || bh) fprintf (ferr, "DEEP %s i %d %s cells %ld (first lev %d %g %g) halo %ld (first lev %d %g %g)\n",
+			   where, iter, s.name, bc, lc, xc, yc, bh, lh, xh, yh);
+  }
+  free (l1);
+}
+event vof (i++) { hy_bad ("vof"); hy_deep ("vof"); }
+event advection_term (i++) hy_bad ("advection");
+event viscous_term (i++) hy_bad ("viscous");
+event projection (i++) { hy_bad ("projection"); hy_deep ("projection"); }
+#endif
+
+#if HYDEBUG
+# define HYBAD(w) hy_bad (w)
+#else
+# define HYBAD(w)
+#endif
 event adapt(i++) {
+  HYBAD ("before adapt");
   scalar KAPPA[];
   curvature(f, KAPPA);
+  HYBAD ("after curvature");
 
   /**
   Post-inception (and only when the focus cap + a valid base exist), the
@@ -537,7 +616,11 @@ event adapt(i++) {
   already regularises the collapse there.
   */
   // Reduces to the original condition whenever drillMaxlevelBelow <= 0.
-  if (drillAMR && g_zbase > -900.
+  if (hyMode)
+    adapt_wavelet_band((scalar *){f, u.x, u.y, KAPPA},
+      (double[]){fErr, VelErr, VelErr, KErr},
+      hyMLFun, hyMINFun, MINlevel);
+  else if (drillAMR && g_zbase > -900.
       && ((jetFormed && drillMaxlevelFocus > 0)
           || (drillMaxlevelBelow > 0 && (jetFormed || drillArmed))))
     adapt_wavelet_limited((scalar *){f, u.x, u.y, KAPPA},
@@ -559,6 +642,7 @@ coarsen-slow hysteresis) for the NEXT step's `adapt`, and tightens the snapshot
 cadence. Probe state is exported to `logWriting` via the `g_*` globals.
 */
 event drillProbe(i++) {
+  HYBAD ("after adapt");
   /**
   ### Gas-wisp cleanup (regularisation, case-1006 lesson)
 
@@ -591,6 +675,7 @@ event drillProbe(i++) {
     foreach()
       fpre[] = f[];
     remove_droplets(f, minsize = drillRemoveGasSize, bubbles = true);
+    HYBAD ("after remove_droplets");
     vector unew[];
     foreach()
       foreach_dimension()
@@ -612,6 +697,7 @@ event drillProbe(i++) {
     foreach()
       foreach_dimension()
         u.x[] = unew.x[];
+    HYBAD ("after velocity reset");
   }
 
   /**
@@ -990,6 +1076,11 @@ event drillProbe(i++) {
   */
   g_zb = zb; g_rb = rb; g_jetFormed = jetFormed;
   g_zbase = zbase; g_rbase = rbase; g_qjet = qjet; g_ql = ql;
+  long gasBelow = 0;
+  if (hyMode >= 0 && g_zn > -900.)
+    foreach(reduction(+:gasBelow))
+      if (dg[] > 0 && (int)dg[] == MainGas && y < 0.1 && x < g_zn - 0.005) gasBelow++;
+  hy_neck(dtag, MainPhase, zbase, gasBelow);
   g_tipStatus = tipStatus; g_liquidComponents = n;
   if (tipStatus == 3) {
     g_ztip = ztipSum; g_rtip = rtipSum;
@@ -1010,37 +1101,13 @@ Creates periodic snapshots of the simulation state.
 - Dumps restart files for simulation recovery
 - Saves intermediate snapshots at regular intervals defined by `tsnap`
 */
-/** CHANGE 1: every dump is written to the node's own disk first, then copied by rank 0 and compared byte for byte. Parallel dump() on
-a parallel file system sometimes writes a rank's block off its place without an error. */
-static void safe_dump (const char * name) {
-  static char tmp[200] = ""; char cmd[900];
-  if (!tmp[0]) sprintf (tmp, "%s/fig6-dump", getenv ("NODETMP") ? getenv ("NODETMP") : ".");
-  dump (file = tmp);
-  double bad = 0.;
-#if _MPI
-  MPI_Barrier (MPI_COMM_WORLD);
-#endif
-  if (pid() == 0) {
-    sprintf (cmd, "cp %s %s~ && cmp %s %s~ && mv %s~ %s && rm %s", tmp, name, tmp, name, name, name, tmp);
-    bad = system (cmd) != 0;
-  }
-#if _MPI
-  MPI_Bcast (&bad, 1, MPI_DOUBLE, 0, MPI_COMM_WORLD);
-#endif
-  if (bad) { if (pid() == 0) fprintf (ferr, "%s not written\n", name);
-#if _MPI
-    MPI_Abort (MPI_COMM_WORLD, 3);
-#endif
-    exit (3); }
-}
-/** CHANGE 2: number of viscous relaxations per cycle bounded at 8, as in the second stage (poisson.h raises it by one per slow cycle, up to 100). */
-event sweepCap (i++) { if (mgu.nrelax > 8) mgu.nrelax = 8; }
 event writingFiles(t = 0; t += tsnap; t <= tmax) {
-  safe_dump(dumpFile);
+  if (true) return 0;   // hybrid: hyOutput is the only checkpoint writer
+  dump(file = dumpFile);
   // 6 decimal places: the staged tsnap can drop below 1e-4 near inception,
   // where 4-decimal names would collide and silently overwrite snapshots.
   sprintf(nameOut, "intermediate/snapshot-%8.6f", t);
-  safe_dump(nameOut);
+  dump(file = nameOut);
   // Persist the drill latch state alongside the dump so a restart resumes
   // with the correct regime instead of resetting the latches (init reads it).
   if (pid() == 0) {
@@ -1095,24 +1162,32 @@ event logWriting(i++) {
   double rb = g_rb, zb = g_zb;
   double rbase = g_rbase, zbase = g_zbase, qjet = g_qjet, ql = g_ql;
 
+  // collective stop on every rank (the rank-zero exits below would leave the others waiting)
+  if (i > 10 && (!isfinite(ke) || ke > params.keStopMax || ke < params.keStopMin)) {
+    if (pid() == 0) fprintf(ferr, "hybrid: ABNORMAL STOP, ke = %g at i %d t %.10f\n", ke, i, t);
+    hyFail = 1;
+    if (pid() == 0) { FILE * fq = fopen ("FAILED", "w"); if (fq) fclose (fq); }
+    return 1;
+  }
+
   if (pid() == 0) {
     static FILE *fp;
     if (i == 0) {
       fprintf(ferr, "MAXlevel %d, Oh %2.1e, Oha %2.1e, Bo %4.3f, zWall %g, Ldomain %g, drillAMR %d\n",
               MAXlevel, Oh, Oha, Bond, zWall, Ldomain, drillAMR);
       fprintf(ferr, "i dt t ke maxlevel r_b z_b r_base z_base q_jet q_l\n");
-      fp = fopen("log", "w");
+      fp = fopen("log", "w"); if (!fp) hy_die ("cannot open log");
       fprintf(fp, "MAXlevel %d, Oh %2.1e, Oha %2.1e, Bo %4.3f, zWall %g, Ldomain %g, drillAMR %d\n",
               MAXlevel, Oh, Oha, Bond, zWall, Ldomain, drillAMR);
       fprintf(fp, "i dt t ke maxlevel r_b z_b r_base z_base q_jet q_l\n");
       fprintf(fp, "%d %.6e %.8f %.6e %d %.6e %.6e %.6e %.6e %.6e %.6e\n",
               i, dt, t, ke, maxlevelLocal, rb, zb, rbase, zbase, qjet, ql);
-      fclose(fp);
+      if (fclose(fp)) hy_die ("log not written");
     } else {
-      fp = fopen("log", "a");
+      fp = fopen("log", "a"); if (!fp) hy_die ("cannot open log");
       fprintf(fp, "%d %.6e %.8f %.6e %d %.6e %.6e %.6e %.6e %.6e %.6e\n",
               i, dt, t, ke, maxlevelLocal, rb, zb, rbase, zbase, qjet, ql);
-      fclose(fp);
+      if (fclose(fp)) hy_die ("log not written");
     }
     fprintf(ferr, "%d %.6e %.8f %.6e %d %.6e %.6e %.6e %.6e %.6e %.6e\n",
             i, dt, t, ke, maxlevelLocal, rb, zb, rbase, zbase, qjet, ql);
@@ -1126,8 +1201,7 @@ event logWriting(i++) {
       static int tipLogStarted = 0;
       FILE *tipfp = fopen("tip_metrics.log", "a+");
       if (!tipfp) {
-        fprintf(ferr, "Cannot open tip_metrics.log\n");
-        return 1;
+        hy_die ("cannot open tip_metrics.log");
       }
       if (!tipLogStarted) {
         fseek(tipfp, 0, SEEK_END);
@@ -1171,24 +1245,23 @@ event logWriting(i++) {
       fprintf(fp, "The kinetic energy blew up (ke = %g > keStopMax = %g). Stopping simulation\n",
               ke, params.keStopMax);
       fclose(fp);
-      safe_dump(dumpFile);
-      return 1;
+      hy_die ("kinetic energy too large");   // rank 0 is alone here: no dump, no single-rank return
     }
 
     // Check for energy dissipation below threshold
     if (ke < params.keStopMin && i > 1e1) {
       fprintf(ferr, "kinetic energy too small now! Stopping!\n");
-      safe_dump(dumpFile);
       fp = fopen("log", "a");
       fprintf(fp, "kinetic energy too small now! Stopping!\n");
       fclose(fp);
-      return 1;
+      hy_die ("kinetic energy too small");
     }
 
     if (params.drillStopAtTipPinch && tipPinched) {
       fprintf(ferr, "Persistent tip pinch logged; stopping short-window run cleanly\n");
-      safe_dump(dumpFile);
-      return 1;
+      hy_die ("drillStopAtTipPinch is not supported in the hybrid runs");
     }
   }
 }
+
+#include "hyout.h"
