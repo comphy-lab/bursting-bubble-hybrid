@@ -1,4 +1,9 @@
 /**
+Derived from `src-local/params.h` of https://github.com/comphy-lab/Bursting-Bubble
+at commit 9534af4c8f3b1edaf84971ecf67c7a86ba0856bc; three lines differ.
+*/
+
+/**
 # params.h
 
 Runtime parameter management for the bursting-bubble simulation.

@@ -1,0 +1,45 @@
+# What the runs were made with. "not recorded" and "inferred" mean what they say.
+
+[pyoomph]
+repository = "https://github.com/comphy-lab/pyoomph"
+version = "0.2.1"
+commit = "f912ac10cdbb170e58aca3a337f0aa4ed13cf1e0"
+status = "public, GPL-3.0"
+
+[singular-jets-gravity]
+repository = "https://github.com/comphy-lab/singular-jets-gravity"
+commit = "1b273dc990952be0a32e7f67853bec6374c73cb3"
+package = "src/gravity_collapse"
+needed_by = "all finite-element stages"
+status = "private; not copied here"
+
+[singular-geometry-collapse]
+repository = "https://github.com/comphy-lab/singular-geometry-collapse"
+commit = "397d2143cea519e210474cf976b3227147efaf3c"
+package = "src/singular_geometry"
+needed_by = "the stages that start from a Basilisk state (fem/run_handover.py)"
+status = "private; not copied here"
+
+[bursting-bubble]
+repository = "https://github.com/comphy-lab/Bursting-Bubble"
+commit = "9534af4c8f3b1edaf84971ecf67c7a86ba0856bc"
+used_for = "origin of basilisk/approach.c, first-stage.c, src-local/params.h and DataFiles/Bo0.0000.dat"
+status = "public, GPL-3.0; this commit is not on the branch main (ae5f4bf on 31 December 2026)"
+
+[basilisk]
+version = "v2026-05-21"
+commit = "not recorded"
+compiler = "qcc with CC99='mpicc -std=gnu99', OpenMPI 4.1.6"
+flags = "-D_DEFAULT_SOURCE=1 -D_MPI=1 -O2 -disable-dimensions -Isrc-local (second stage also -Wall)"
+status = "public, GPL"
+
+[python]
+python = "3.13.14"
+numpy = "2.5.4"
+scipy = "1.18.1"
+gmsh = "4.15.2"
+pygmsh = "7.1.17"
+meshio = "5.3.5"
+shapely = "2.2.0"
+
+# sha256 of the sources: sources.csv (tagged versions, before and after) and the git history (main)

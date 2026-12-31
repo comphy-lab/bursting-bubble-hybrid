@@ -1,3 +1,7 @@
+/**
+Written for the hybrid method; not part of https://github.com/comphy-lab/Bursting-Bubble.
+*/
+
 /** # hyout.h -- output event; included at the END of approach.c so that it runs after adapt, probe and log. */
 extern int link (const char * from, const char * to);   // unistd.h itself upsets qcc
 

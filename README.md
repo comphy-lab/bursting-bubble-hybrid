@@ -1,0 +1,226 @@
+# Hybrid method for bursting bubbles
+
+A bubble at a free surface bursts, its cavity collapses, the neck closes on the axis and a jet rises.
+Close to the closure the length scales become too small for one fixed method. Here a Basilisk
+simulation (volume of fluid, adaptive mesh) follows the collapse. A finite-element code with a moving
+sharp interface, built on [pyoomph](https://github.com/comphy-lab/pyoomph), takes over near the neck,
+cuts it at a chosen radius and follows the jet. Both parts are axisymmetric, with liquid and gas and
+without gravity.
+
+Units: lengths in bubble radii R, velocities in V = (σ/(ρR))^½, times in R/V, pressures in σ/R.
+Oh = μ/(ρσR)^½ is the Ohnesorge number of the liquid, r_n the neck radius, r_j the radius of the jet
+base. The gas has 1e-3 of the density and 0.02 of the viscosity of the liquid.
+
+**The finite-element part does not run from this repository alone.** It imports two private
+libraries, named under [Install](#install). The Basilisk part is complete.
+
+## The method in steps
+
+1. **State at t = 0.** A serial Basilisk run turns the shape in `basilisk/DataFiles` into a volume fraction and stores it.
+2. **First stage** (`basilisk/first-stage.c`). Collapse with a set number of cells per radius of curvature of the interface. The finest level allowed is set anew at given times.
+3. **Second stage** (`basilisk/approach.c`, `hy.h`, `hyout.h`). Restart when the neck is about 0.023 wide, with a mesh centred on the neck. States are stored at fixed neck radii.
+4. **Handover** (`fem/run_handover.py`). The state at r_n = 0.0144 becomes a finite-element state: the interface is rebuilt from the volume fractions, the velocity is transferred and made divergence-free by one very short implicit step.
+5. **Neck.** The finite-element code follows the closing neck and stores states at the radii asked for.
+6. **Cut and jet.** The neck is cut at one of these radii. The gas between two round caps becomes liquid, the pocket below stays as gas, and the jet is followed to the wanted r_j.
+
+Two variants use the same code. The surface tension can be changed at the cut (`--sigma`). A gas-free
+mode (`fem/run_bursting.py`) has a free surface at zero pressure and needs no Basilisk state.
+
+## Contents
+
+| Path | Content |
+| --- | --- |
+| `basilisk/` | the two stages, their headers and the shape at t = 0 |
+| `fem/run_handover.py` | neck, cut and jet from a Basilisk state or a stored neck |
+| `fem/run_bursting.py` | gas-free mode, from t = 0 or a stored state |
+| `fem/bursting_fem/` | the solver package both runners share |
+| `examples/` | parameter files of one run: Oh = 0.025, 20 cells per radius of curvature |
+| `tools/check.py` | checks a clone and says what is missing |
+| `tools/neck.py` | neck radius and height in a Basilisk state |
+| `tools/compare_code.py` | compares the executable code of two files or folders |
+| `tests/test_merge.py` | software tests without a simulation |
+| `pins.lock`, `uv.lock` | versions the runs were made with; the lock file `uv` installs from |
+| `sources.csv`, `versions.csv` | the tagged versions: files, sha256, figures |
+
+## Install
+
+Python 3.13 and [uv](https://docs.astral.sh/uv/):
+
+    uv sync
+
+The two libraries are not installed. Check them out at these commits, in `libs/`:
+
+    git clone https://github.com/comphy-lab/singular-jets-gravity libs/singular-jets-gravity
+    git -C libs/singular-jets-gravity checkout 1b273dc990952be0a32e7f67853bec6374c73cb3
+    git clone https://github.com/comphy-lab/singular-geometry-collapse libs/singular-geometry-collapse
+    git -C libs/singular-geometry-collapse checkout 397d2143cea519e210474cf976b3227147efaf3c
+
+Both are private; ask the authors for access. Checkouts elsewhere are found through
+`GRAVITY_COLLAPSE_SRC` and `SINGULAR_GEOMETRY_SRC`, each set to the `src` folder. The gas-free mode
+needs only the first.
+
+Basilisk: `qcc` from [basilisk.fr](http://basilisk.fr) and an MPI compiler. The runs used the version
+of 21 May 2026 and OpenMPI 4.1.6.
+
+Then see what is missing:
+
+    uv run python tools/check.py --build
+
+## Run
+
+One thread is enough for a finite-element run: `export OMP_NUM_THREADS=1`. Every run needs its own new
+folder.
+
+### 1. State at t = 0
+
+    cd basilisk
+    qcc -D_DEFAULT_SOURCE=1 -O2 -disable-dimensions -Isrc-local first-stage.c -o first-stage-serial -lm
+
+Run `first-stage-serial case.params` in a new folder that holds a copy of `DataFiles` and no file
+`restart`. It stores the state at t = 0 as `restart`; stop it then. `distance.h`, which builds the
+shape, does not work with MPI, so this step is serial.
+
+### 2. First stage
+
+    CC99='mpicc -std=gnu99' qcc -D_DEFAULT_SOURCE=1 -D_MPI=1 -O2 -disable-dimensions -Isrc-local first-stage.c -o first-stage -lm
+
+In a new folder: `examples/first-stage.params` as `case.params`, the state at t = 0 as `restart`, and
+the drill state
+
+    echo "0 0 0 0" > drillstate
+
+The drill state holds four latches of the mesh rule: jet formed, rule armed, tip pinched off, jet base
+seen off the axis. All are zero at t = 0. The code rewrites the file with every state it stores.
+
+    mpirun -np 32 ./first-stage case.params
+
+`examples/legs.txt` sets the finest level at given times. Each line is a time, a level and a factor on the
+interval between stored states. When the run passes the time, stop it, set `MAXlevel`,
+`drillMaxlevelFocus` and `drillMaxlevelBelow` to the level and `drillRelaxLevel` to 13, export the
+factor as `TSNAPFAC`, and start again from the last `restart`. `NODETMP` names a folder on
+local storage for the checked copy of each stored state; the default is the run folder.
+
+Stop when a stored state has a neck of about 0.023:
+
+    uv run python tools/neck.py intermediate/snapshot-*
+
+### 3. Second stage
+
+    CC99='mpicc -std=gnu99' qcc -D_DEFAULT_SOURCE=1 -D_MPI=1 -O2 -Wall -disable-dimensions -Isrc-local approach.c -o approach -lm
+
+In a new folder: `examples/second-stage.params` as `case.params`, the chosen state as `restart`, and
+`examples/hybrid.params` with `hyRn0` and `hyZn0` from `tools/neck.py`. Then
+
+    echo "0 0 0 1" > drillstate
+    mkdir dumps
+    mpirun -np 32 ./approach case.params
+
+The state for the finite-element code is `dumps/rn0.01440-t...`. A file `STOP` ends the run cleanly;
+the stored runs were stopped once `dumps/rn0.00510-t...` was there.
+
+### 4. Neck
+
+    uv run python fem/run_handover.py dumps/rn0.01440-tTIME --out runs/neck --pocket none \
+        --before 0.000172,0.000155 --gas 1 --oh 0.025 --gas-viscosity 0.8333333333333334
+
+`--before` lists the neck radii at which to store a state (`neck-r0.000155.npz`). `--gas-viscosity` is
+Oh/0.03: it keeps the viscosity ratio of the two fluids at 0.02. Without it the gas keeps the
+viscosity it has at Oh = 0.03.
+
+### 5. Cut and jet
+
+    uv run python fem/run_handover.py runs/neck/neck-r0.000155.npz --fem-state --cut 0.000155 --pocket full \
+        --cut-extend --gas 1 --oh 0.025 --gas-viscosity 0.8333333333333334 --r-j-end 1.7e-3 --out runs/jet
+
+- `--sigma S` changes the surface tension from the cut on (1: unchanged, 0: none).
+- `--land 1e-3,2e-3` meets these values of r_j with a step and stores them.
+- `--resume runs/jet/states/NAME.dump` continues a jet; give every other argument as before.
+- `--cut-thread` with `--pocket none` cuts a gas thread that has no neck.
+
+Each run writes `transfer.json` (what was transferred, with budgets), `collapse.txt` (one row per
+step), `events.jsonl`, profiles, fields and restart states.
+
+### Gas-free mode
+
+    uv run python fem/run_bursting.py fem/cases/bursting_oh0p03.json --out runs/gas-free --check
+    uv run python fem/run_bursting.py fem/cases/bursting_oh0p03.json --out runs/gas-free
+
+`--check` stops after the checks of the input. `--restart-from STATE.dump` continues a stored state,
+with `--sigma` and `--viscosity-factor` if they are to change there. `--help` lists every option.
+
+## Versions behind the figures
+
+Every version a figure used is kept under a tag, as it ran. Comments, docstrings and two help texts
+were reworded where they held private notes; the rest of the code is the same. `sources.csv` gives
+the sha256 of each file before and after. `tools/compare_code.py` is the comparison that was used. Figure
+numbers are those of the draft of 31 December 2026.
+
+| Tag | What it is | Figures |
+| --- | --- | --- |
+| `gasfree-collapse` | Gas-free finite-element solver: collapse from t = 0 to a closing neck | Fig. 15 |
+| `gasfree-closing-v2` | Gas-free solver: closing neck, cut at 5e-4 and jet | Fig. 15 |
+| `gasfree-closing-v4` | Gas-free solver: smaller cuts and coarser meshes | none found (check behind Fig. 15) |
+| `gasfree-tension-v1` | Gas-free solver: surface tension kept or switched off after the cut | Fig. 15; Figs. 13, 14, 16 |
+| `gasfree-tension-v2` | Gas-free solver: reduced surface tension after the cut | Figs. 13, 14 |
+| `gasfree-tension-v3` | Gas-free solver: raised surface tension, states stored at given times | Figs. 13, 14 |
+| `gasfree-tension-v4` | Gas-free solver: viscosity changed at a restart | Fig. 16 |
+| `hybrid-dd2ab10` | Hybrid solver, commit dd2ab10 of 25 December 2026 | Fig. 5 (line at the full surface tension; start neck of the scan) |
+| `hybrid-2baef1b` | Hybrid solver, commit 2baef1b of 26 December 2026 | Fig. 5 (check: start neck of the pair with a smaller cut) |
+| `hybrid-8b70748` | Hybrid solver, commit 8b70748 of 26 December 2026 | none found (the two-fluid tension versions start from it) |
+| `hybrid-746290b` | Hybrid solver, commit 746290b of 26 December 2026 | Fig. 6 (neck at Oh 0.045) |
+| `hybrid-25058b9` | Hybrid solver, commit 25058b9 of 26 December 2026 | Fig. 6 (neck and jets at Oh 0.045, neck at Oh 0.050) |
+| `hybrid-397d214` | Hybrid solver, commit 397d214 of 26 December 2026 | Figs. 4, 6 (hybrid lines, Oh 0.020 to 0.0425); Fig. 11 |
+| `hybrid-fdf99c5` | Hybrid solver, commit fdf99c5 of 27 December 2026 | Fig. 6 (jets at Oh 0.050) |
+| `twofluid-tension-v1` | Two-fluid jet with surface tension changed at the cut | Fig. 5 |
+| `twofluid-tension-v2` | As v1, with a restart state at given wall-clock intervals | Fig. 5 (line at zero surface tension and part of the scan) |
+| `twofluid-tension-v3` | As v2, with the step limit at the pocket's neck for the tension of the run | Fig. 5 (later rows of three lines) |
+| `twofluid-tension-v4` | As v3, with a lower limit of the element size that grows with the jet | none (its one run failed its test) |
+| `twofluid-tension-v5` | As v2, without the capillary step limit | none (check only) |
+| `basilisk-oh0.030-5cells` | Basilisk driver of the collapse at Oh 0.030 with 5 cells per radius of curvature | Figs. 4, 5 (Oh 0.030, 5 cells: symbols; collapse before the surface-tension scan) |
+| `basilisk-first-stage-v1` | Basilisk, first stage: collapse from t = 0, with checked saved states | Fig. 4 (symbols) |
+| `basilisk-first-stage-v2` | Basilisk, first stage: as v1, with an adjustable first interval between saved states | Figs. 4, 6 (hybrid lines) |
+| `basilisk-approach` | Basilisk, second stage: collapse up to the state the finite-element code starts from | Figs. 4, 6, 11 (all hybrid lines) |
+
+The two libraries are the same for all of them.
+
+### What `main` changes
+
+`main` is `hybrid-fdf99c5` (the version `hybrid-397d214` plus `--cut-thread`) with these parts merged in
+by hand:
+
+- from `twofluid-tension-v1` to `-v3`: `--sigma-step`, `--land`, `--state-wall-s`, `--pocket-step-sigma`;
+- from `gasfree-tension-v4`: the gas-free runner with `--sigma`, `--snapshot-tau`, `--viscosity-factor`;
+- new: `--max-steps` in `run_handover.py`, the search for the libraries, and the pyoomph pin read from this repository.
+
+The numerics of both modes are kept where they differed. The capillary step limit of the gas-free mode
+does not follow the surface tension; that of the hybrid does above 1. The second, narrower attempt to
+join a gas fold near the axis is on in the hybrid and off in the gas-free mode.
+
+Left in their tags only: `--floor-line` (`twofluid-tension-v4`, a failed test), `--no-capillary-step`
+(`twofluid-tension-v5`, a check), and the older cut rules of `gasfree-collapse` and `gasfree-closing-v2`.
+
+## Origin of the Basilisk files
+
+`approach.c`, `first-stage.c`, `params.h` and `Bo0.0000.dat` come from
+[Bursting-Bubble](https://github.com/comphy-lab/Bursting-Bubble) at commit 9534af4, which is not on its
+branch `main`. `adapt_wavelet_limited.h` is the file on that `main` (ae5f4bf), unchanged.
+`adapt_wavelet_band.h` adds a lower limit of the level to it. Both follow an idea and a first version
+by C. Pairetti (Basilisk sandbox). `hy.h` and `hyout.h` were written for this method.
+
+## What can be repeated
+
+- With Basilisk alone: steps 1 to 3.
+- With the two libraries as well: every step, and the gas-free mode.
+- The stored states and run data are not in this repository.
+
+## Known gaps
+
+- `main` has passed `tools/check.py`, but it has not yet been run against stored runs. For a result behind a figure, use the tag.
+- The exact Basilisk commit of the runs is not recorded, only the version.
+- How the common state at t = 0 of the stored runs was built is not recorded. Step 1 is the way the code provides.
+- The header files behind `basilisk-oh0.030-5cells` are not recorded.
+- The steps of the first stage and the choice of its last state are done by hand here. The job scripts of the runs are not included.
+
+## Licence
+
+GPL-3.0, see `LICENSE`. pyoomph, Basilisk and Bursting-Bubble are under the same licence.

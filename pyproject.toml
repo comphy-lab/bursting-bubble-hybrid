@@ -1,0 +1,23 @@
+[project]
+name = "bursting-bubble-hybrid"
+version = "0.1.0"
+description = "Hybrid method for bursting bubbles: Basilisk for the collapse, finite elements for the closing neck and the jet"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+dependencies = [
+    "pyoomph",
+    "numpy==2.5.4",
+    "scipy==1.18.1",
+    "gmsh==4.15.2",
+    "pygmsh==7.1.17",
+    "meshio==5.3.5",
+    "shapely==2.2.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+pyoomph = { git = "https://github.com/comphy-lab/pyoomph", rev = "f912ac10cdbb170e58aca3a337f0aa4ed13cf1e0" }

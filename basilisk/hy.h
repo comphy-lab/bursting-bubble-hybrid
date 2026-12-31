@@ -1,3 +1,7 @@
+/**
+Written for the hybrid method; not part of https://github.com/comphy-lab/Bursting-Bubble.
+*/
+
 /** # hy.h -- neck-centred refinement, radius-triggered dumps and dense surface
 output for the approach restart. Included by approach.c.
 
