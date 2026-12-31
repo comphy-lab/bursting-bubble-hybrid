@@ -416,6 +416,7 @@ def main():
     p.add_argument("--oh", type=float, default=0.03, help="Ohnesorge number of the liquid from this start on; the gas is unchanged")
     p.add_argument("--pocket-empty", action="store_true", help="no gas: the trapped pocket stays at the outside pressure, its volume free")
     p.add_argument("--sigma", type=float, default=1.0, help="surface tension of both surfaces from this start on, over that of the units")
+    p.add_argument("--t-end", type=float, default=0.8, help="the run stops at this time")
     p.add_argument("--trim-length", type=float, default=10.0,
                    help="a stretch of the jet thinner than a quarter of its base and longer than this many base radii is cut off")
     p.add_argument("--resume", type=Path, help="continue a run from this saved state (.dump, its .json beside it); "
@@ -424,7 +425,7 @@ def main():
     if a.resume:
         meta = json.loads(a.resume.with_suffix(".json").read_text())
         then = json.loads((a.resume.resolve().parents[1] / "transfer.json").read_text())["args"]
-        free = {"out", "r_j_end", "max_wall_s", "resume", "dt_scale", "save_at", "trim_length"}
+        free = {"out", "r_j_end", "max_wall_s", "resume", "dt_scale", "save_at", "trim_length", "t_end"}
         other = {k: (then.get(k), str(v)) for k, v in vars(a).items() if k not in free and then.get(k, str(v)) != str(v)}
         if other:
             raise SystemExit(f"refused: not the arguments of the run that wrote the state: {other}")
@@ -455,7 +456,7 @@ def main():
     smallest = necks[-1] if necks else a.cut
     h_floor = (min(1.4e-5, smallest / 18) if smallest else 1.4e-5) * a.h_scale
     args = base.build_parser().parse_args([
-        "x.json", "--out", str(out), "--t-end", "0.8", "--t-post-end", "1.0", "--r-j-end", str(a.r_j_end),
+        "x.json", "--out", str(out), "--t-end", str(a.t_end), "--t-post-end", "1.0", "--r-j-end", str(a.r_j_end),
         "--r-cut", str(smallest or 5e-4), "--h-floor", str(h_floor), "--elements-per-scale", str(n),
         "--h-interface", str(0.012 * a.h_scale), "--h-far", str(0.3 * a.h_scale), "--h-max", str(0.8 * a.h_scale),
         "--elements-per-gap", str(3 / a.h_scale),
