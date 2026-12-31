@@ -440,6 +440,8 @@ def main():
     p.add_argument("--cut-gap", type=float, default=1.0, help="control: distance of the cap tips, neck radii")
     p.add_argument("--cut-power", type=int, choices=(2, 4), default=2, help="control: profile of the caps")
     p.add_argument("--cut-extend", action="store_true", help="control: the new liquid moves with the old neck")
+    p.add_argument("--cut-thread", action="store_true",
+                   help="with --cut and --pocket none: DUMP has a gas thread without a neck; cut it where its wall is this wide")
     p.add_argument("--recut-width", type=float, default=1.0,
                    help="control: radius at which the tube is cut again, over the first cut's")
     p.add_argument("--growth", type=float, default=0.0, help="largest ratio of successive steps; default 1.2, after a cut 1.5")
@@ -476,7 +478,9 @@ def main():
     S = femstate.FemState(a.dump) if a.fem_state else BasiliskState(a.dump)
     if a.cut:
         S.extend = a.cut_extend
-    cut = S.cut(a.cut, a.cut_gap, a.cut_power) if a.cut else None
+    if a.cut_thread and (not a.cut or a.pocket != "none" or a.cut_gap != 1.0 or a.cut_power != 2 or a.before):
+        raise SystemExit("--cut-thread needs --cut and --pocket none, and takes no --before, --cut-gap or --cut-power")
+    cut = (S.cut_thread(a.cut) if a.cut_thread else S.cut(a.cut, a.cut_gap, a.cut_power)) if a.cut else None
     main_pts, _, _ = S.curve(S.main)
     pocket = None
     necks = sorted((float(x) for x in a.before.split(",") if x), reverse=True)
@@ -630,7 +634,7 @@ def main():
         dt1 = 1e-8 * a.dt_scale
         if cut:      # the caps' own limits, from the projected flow
             m = d.measure(); dt1 = min(dt1, d._event_dt(m), d._flow_limit(m)) * min(a.dt_first, 1.0)
-            st.entrapped, st.bubble_volume = True, cut["pocket_volume"]
+            st.entrapped, st.bubble_volume = not a.cut_thread, cut["pocket_volume"]     # a thread leaves no pocket
         pb.assign_initial_values_impulsive(dt1); pb.timestepper.set_num_unsteady_steps_done(0)
         st.dt_event = st.dt_prev = dt1; st.restart_bdf1 = True; pb.accepted_dts.clear()
         rec["projection_over_step"] = rec["dt_projected"] / dt1

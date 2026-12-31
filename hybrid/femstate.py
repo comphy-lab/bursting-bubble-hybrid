@@ -203,6 +203,25 @@ class FemState:
         return {"r_n": rn, "z_n": zn, "r_cap_up": x[hi, 0], "z_tip_up": up[-1, 1], "r_cap_down": x[lo, 0],
                 "z_tip_down": down[-1, 1], "gap": gap, "power": power, "pocket_volume": revolved(*pocket.T), "gas_removed": v0 - v1}
 
+    def cut_thread(self, r_cut):
+        """Cut a gas thread that hangs from the open cavity and has no neck (its end retracts, its wall
+        widens upwards): everything below the first wall node ``r_cut`` wide becomes liquid, the kept
+        gas ends in a cap inside the old gas (``floor_cut``, the cut the driver makes in a run). There is
+        no pocket. Returns the record of the cut."""
+        x = self.a["main"]
+        if "pocket" in self.a or x[0, 0] > 1e-12:
+            raise ValueError("a thread is cut only where one open surface ends on the axis")
+        plan = floor_cut(x, 0, r_cut); rs, zs = plan["r_splice"], plan["z_splice"]
+        if not 0.95 * r_cut <= rs <= 1.1 * r_cut:
+            raise ValueError(f"the wall's node at the cut is {rs:.3e} wide, not {r_cut:.3e}")
+        length = zs - float(x[0, 1])
+        if length < 4 * rs:
+            raise ValueError(f"no thread: {length:.3e} below the cut is under four radii")
+        self.removed, self.reach = plan["gone"], 0.05 * rs
+        self.main = {**self.main, "p": plan["chain"]}; self.pockets = []
+        return {"r_n": rs, "z_n": zs, "r_cap_up": rs, "z_tip_up": plan["z_tip"], "thread_length": length, "gap": None, "power": 2,
+                "thread": True, "pocket_volume": 0.0, "gas_removed": plan["gas_removed"]}
+
     def curve(self, c, volume=None):
         return c["p"].copy(), 0.0, revolved(*c["p"].T)
 
