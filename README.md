@@ -242,3 +242,14 @@ by C. Pairetti (Basilisk sandbox). `hy.h` and `hyout.h` were written for this me
 ## Licence
 
 GPL-3.0, see `LICENSE`. pyoomph, Basilisk and Bursting-Bubble are under the same licence.
+
+## Credits
+
+- `basilisk/src-local/adapt_wavelet_limited.h` follows C. Pairetti's
+  [file of the same name](https://basilisk.fr/sandbox/pairetti/bag_mode/adapt_wavelet_limited.h) in the
+  Basilisk sandbox: the largest level depends on the position. The change was applied again to Basilisk's own
+  `adapt_wavelet` as it stood on 2 July 2026. The original names no licence of its own.
+- `basilisk/src-local/adapt_wavelet_band.h` is the same file with a smallest level that is enforced, added here.
+- [Basilisk](https://basilisk.fr) is by S. Popinet and collaborators, GPL-3.0.
+- [pyoomph](https://github.com/pyoomph/pyoomph) is by C. Diddens, D. Rocha and M. de Wildt, GPL-3.0. The version used is
+  commit f912ac1 of [comphy-lab/pyoomph](https://github.com/comphy-lab/pyoomph).
