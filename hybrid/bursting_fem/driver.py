@@ -326,6 +326,10 @@ class BurstingDriver(CollapseDriver):
         focus is set."""
         self.pb.active_mesh_template().focus = None
 
+    def _state_due(self):
+        """Whether a run asks for a restart state at the end of this step, whatever ``state_dt``."""
+        return False
+
     def _maybe_remesh(self, m: dict) -> bool:
         s, st = self.s, self.state
         if st.step - st.last_remesh_step < s.min_steps_between_remesh:
@@ -1215,7 +1219,7 @@ class BurstingDriver(CollapseDriver):
                 m = self.measure()
             m["dissipated"] = st.dissipated
             st.dissipation_prev = m["dissipation"]
-            if self._t() - st.last_state_t >= s.state_dt:
+            if self._t() - st.last_state_t >= s.state_dt or self._state_due():
                 self.save_state()
         self._event("stop", m, **stop)
         self._snapshot(m, "stop")

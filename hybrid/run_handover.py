@@ -89,6 +89,17 @@ def needle(x, r_min):
 
 class HandoverDriver(BurstingDriver):
     save_at = ()      # radii at which the whole state is stored once
+    state_wall_s = math.inf   # a restart state at least this often, wall clock, and after each landed radius
+    _state_wall, _state_landed = None, False
+
+    def _state_due(self):
+        now = time.time()
+        if self._state_wall is None:
+            self._state_wall = now
+        if self._state_landed or now - self._state_wall >= self.state_wall_s:
+            self._state_wall, self._state_landed = now, False
+            return True
+        return False
 
     def measure(self):
         m = super().measure()
@@ -147,6 +158,7 @@ class HandoverDriver(BurstingDriver):
         self._land_rows = (*self._land_rows, (m["time"], r))[-2:]
         if self.land and r >= self.land[0] * (1 - self.land_tol):
             x = self.land[0]; self.land = tuple(y for y in self.land if y > r * (1 + self.land_tol))
+            self._state_landed = math.isfinite(self.state_wall_s)
             if self.state.snapshots == before:
                 self._snapshot(m, "landed")
             self._event("landed", m, wanted=x, miss=r / x - 1, profile=self.state.snapshots - 1)
@@ -441,6 +453,7 @@ def main():
     p.add_argument("--pocket-empty", action="store_true", help="no gas: the trapped pocket stays at the outside pressure, its volume free")
     p.add_argument("--sigma", type=float, default=1.0, help="surface tension of both surfaces from this start on, over that of the units")
     p.add_argument("--sigma-step", type=float, default=1.0, help="control: step limit at least as tight as at this surface tension")
+    p.add_argument("--state-wall-s", type=float, default=math.inf, help="write a restart state at least this often (wall clock) and after each --land radius")
     p.add_argument("--land", default="", help="comma-separated radii r_j to be met by a step and stored")
     p.add_argument("--resume", type=Path, help="continue a run from this saved state (.dump, its .json beside it); "
                    "every other argument as in the run that wrote it, --r-j-end, --dt-scale and --max-wall-s free")
@@ -448,7 +461,7 @@ def main():
     if a.resume:
         meta = json.loads(a.resume.with_suffix(".json").read_text())
         then = json.loads((a.resume.resolve().parents[1] / "transfer.json").read_text())["args"]
-        free = {"out", "r_j_end", "max_wall_s", "resume", "dt_scale", "save_at", "land"}
+        free = {"out", "r_j_end", "max_wall_s", "resume", "dt_scale", "save_at", "land", "state_wall_s"}
         other = {k: (then.get(k), str(v)) for k, v in vars(a).items() if k not in free and then.get(k, str(v)) != str(v)}
         if other:
             raise SystemExit(f"refused: not the arguments of the run that wrote the state: {other}")
@@ -520,6 +533,7 @@ def main():
         rec["liquid_volume_mesh"] = float(pb.observables()["volume"])
         d = HandoverDriver(pb, drv, out)
         d.r_pocket_cut, d.cut_extend, d.dt_project, d.recut_width = a.r_pocket_cut, a.cut_extend, a.dt_project, a.recut_width
+        d.state_wall_s = a.state_wall_s
         d.land = tuple(sorted(float(x) for x in a.land.split(",") if x))
         d.save_at = sorted(float(x) for x in a.save_at.split(",") if x)
         st = d.state
