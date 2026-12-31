@@ -89,6 +89,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--recut", action="store_true",
                    help="after the first cut, cut again whenever a gas neck or the base of a "
                         "young jet is still closing below the cut scale")
+    p.add_argument("--post-pits", action="store_true",
+                   help="after the cut, close a gas pit whose wall closes onto the axis (the "
+                        "library's pit closure; stage 1 never evaluated it after the cut)")
     p.add_argument("--rise-tol", type=float, default=None,
                    help="the tip must stand this far above the jet base for the jet to count as "
                         "born (default: 0.05 cut radii)")
@@ -213,7 +216,7 @@ def settings(args: argparse.Namespace):
         corner_trim=args.corner_trim,
         corner_keep_surface_velocity=args.corner_keep_surface_velocity,
         pocket_end=args.pocket_end, free_jet_aspect=args.free_jet_aspect,
-        rise_tol=args.rise_tol, recut=args.recut,
+        rise_tol=args.rise_tol, recut=args.recut, post_pits=args.post_pits,
         floor_neck_fraction=args.floor_neck_fraction, h_floor_start=args.h_floor_start,
         snapshot_rn_decades=args.snapshot_rn_decades, post_scale=args.post_scale,
         post_rate=args.post_rate, r_j_end=args.r_j_end)

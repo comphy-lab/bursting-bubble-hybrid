@@ -170,6 +170,10 @@ class BurstingSettings(DriverSettings):
     # by a cap, as in the first cut. Off: one cut only (stage 1)
     recut: bool = False
     max_recuts: int = 500
+    # after the cut, look for a gas pit closing onto the axis (the library's fold across
+    # the axis) so that the inherited pit closure acts on it. Off: as in stage 1, where that
+    # fold was evaluated before the cut only and no pit was ever closed
+    post_pits: bool = False
     # before the cut the size floor follows the neck of the cavity bottom: floor_neck_fraction
     # r_n / elements_per_scale, between h_floor (below) and h_floor_start (above; the floor
     # before a neck exists). None: h_floor throughout (stage 1). The floor never rises again
@@ -513,6 +517,14 @@ class BurstingDriver(CollapseDriver):
                 if w is not None and w.encloses_left:
                     m["wedge"] = w
             m["recut"] = self._recut_candidate(c, m)
+            if s.post_pits:
+                # a gas pit on the axis whose wall closes onto it within fold_stop element
+                # lengths: found here, closed by the inherited _handle_pits (the library's
+                # pit closure, which never cuts through the liquid). Stage 1 evaluated this fold
+                # only before the cut, where nothing acts on it
+                f = axis_fold(c.r, c.z, r_max=radius, stop=s.fold_stop, upward=True)
+                m["tip_folds"]["upward"] = f
+                m["pit_score"] = f.score
         else:
             # before the cut: a closing gas fold of the cavity bottom (the chain from the axis up
             # to cut_z_max). A fold across liquid, the film of the bursting cap, is not one.
@@ -707,25 +719,31 @@ class BurstingDriver(CollapseDriver):
     def _recut_candidate(self, c, m: dict) -> tuple | None:
         """What is to be cut again after the first cut (``recut``), or None: ``(kind, node,
         radius, width)``. ``"floor"``: the edge of a floor (or of the last cap) under a gas tube,
-        narrower than ``cut_landing`` times the cut radius; the cap is then ``r_cut`` wide.
-        ``"base"``: the base of a young jet (it stands ``free_jet_aspect`` base radii above its
-        base) narrower than ``cut_landing`` times the smallest resolved scale ``post_scale_floor
-        r_cut``; the cap is then that scale wide: a jet is left alone while it is resolved. In
-        both cases the bottom must also be narrower than ``cut_landing`` times what it was right
-        after the last cut (a fresh cap, whose own edge lies inside its width, is not cut at
-        once), move inwards, and the free surface on the axis must rise."""
+        narrower than ``cut_landing`` times the cut radius; the cap is then ``r_cut`` wide, or,
+        once the floor is narrower than ``cut_landing`` times the smallest resolved scale
+        ``post_scale_floor r_cut``, that scale wide. ``"base"``: the base of a young jet (it
+        stands ``free_jet_aspect`` base radii above its base) narrower than ``cut_landing``
+        times the smallest resolved scale; the cap is then that scale wide: a jet is left alone
+        while it is resolved. In every case the bottom must also be narrower than
+        ``cut_landing`` times what it was right after the last cut or at the last refused one (a
+        fresh cap, whose own edge lies inside its width, is not cut at once), move inwards, and
+        the free surface on the axis must rise."""
         s, st = self.s, self.state
         if not s.recut or s.r_cut is None or st.recuts >= s.max_recuts:
             return None
         b, k, kind = m["bottom_radius"], m["bottom_index"], m["bottom_kind"]
         if kind not in (2, 3) or not (math.isfinite(b) and b > 0 and 0 < k < len(c) - 2):
             return None
-        # a closing gas tube over a floor is cut at the cut radius; the base of a young jet only
-        # once it is narrower than the smallest resolved scale, and at that scale
-        width = s.r_cut if kind == 2 else self._scale_floor()
-        limit = s.cut_landing * min(width, st.recut_ref)
-        if b < limit and c.ur[k] < 0 and m["uz_tip"] > 0:
-            return ("floor" if kind == 2 else "base", int(k), float(b), float(width))
+        # a closing gas tube over a floor is cut at the cut radius; once the floor, or the base
+        # of a young jet, is narrower than the smallest resolved scale, at that scale
+        if not (c.ur[k] < 0 and m["uz_tip"] > 0):
+            return None
+        what = "floor" if kind == 2 else "base"
+        resolved = self._scale_floor()
+        if b < s.cut_landing * min(resolved, st.recut_ref):
+            return (what, int(k), float(b), float(resolved))
+        if kind == 2 and b < s.cut_landing * min(s.r_cut, st.recut_ref):
+            return (what, int(k), float(b), float(s.r_cut))
         return None
 
     @staticmethod
