@@ -51,7 +51,8 @@ def capped(x, lo, hi, i, tip, n=17, power=2, follow=False):
 def closed_end(x, k):
     """The gas body ``x`` (z increasing, both ends on the axis) ended at node ``k`` by a cap inside the old
     gas; everything above it becomes liquid. ValueError unless the new surface is simple, lies inside
-    the old gas and holds less of it. Returns (chain, gas removed)."""
+    the old gas and holds less of it. An old top that already crosses itself (liquid through a thin nub)
+    is judged by the wall below it alone, and must stay clear above the cap. Returns (chain, gas removed)."""
     import shapely
     x = np.asarray(x, float); hi = k
     while hi < len(x) - 1 and x[hi + 1, 1] > x[hi, 1]:
@@ -60,6 +61,8 @@ def closed_end(x, k):
         raise ValueError("no gas above the node to end in")
     new = np.r_[x[:k + 1], capped(x, k, hi, k, x[k, 1] + min(x[k, 0], 0.9 * (x[hi, 1] - x[k, 1])), follow=True)]
     A, B = shapely.Polygon(mirrored(x)), shapely.Polygon(mirrored(new))
+    if not A.is_valid and x[hi:, 1].min() > new[-1, 1]:
+        A = shapely.Polygon(mirrored(np.r_[x[:hi + 1], [[0.0, x[hi, 1]]]]))
     v = revolved(*x.T) - revolved(*new.T)
     if not (A.is_valid and B.is_valid and shapely.LineString(new).is_simple and v > 0
             and B.difference(A).area <= 1e-9 * A.area):

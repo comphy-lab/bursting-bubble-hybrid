@@ -121,7 +121,7 @@ class HandoverDriver(BurstingDriver):
         p = m.get("pocket")
         if not (p and p["neck_r"]):
             return math.inf
-        dt = self.s.capillary * math.sqrt(p["neck_r"] ** 3)
+        dt = self.s.capillary * math.sqrt(self.pb.phys.weber * p["neck_r"] ** 3)
         return min(dt, 0.25 * self.s.courant * p["neck_r"] / -p["neck_ur"]) if p["neck_ur"] < 0 else dt
 
     def _step_size(self, m, t):
@@ -416,13 +416,15 @@ def main():
     p.add_argument("--oh", type=float, default=0.03, help="Ohnesorge number of the liquid from this start on; the gas is unchanged")
     p.add_argument("--pocket-empty", action="store_true", help="no gas: the trapped pocket stays at the outside pressure, its volume free")
     p.add_argument("--sigma", type=float, default=1.0, help="surface tension of both surfaces from this start on, over that of the units")
+    p.add_argument("--trim-length", type=float, default=10.0,
+                   help="a stretch of the jet thinner than a quarter of its base and longer than this many base radii is cut off")
     p.add_argument("--resume", type=Path, help="continue a run from this saved state (.dump, its .json beside it); "
                    "every other argument as in the run that wrote it, --r-j-end, --dt-scale and --max-wall-s free")
     a = p.parse_args()
     if a.resume:
         meta = json.loads(a.resume.with_suffix(".json").read_text())
         then = json.loads((a.resume.resolve().parents[1] / "transfer.json").read_text())["args"]
-        free = {"out", "r_j_end", "max_wall_s", "resume", "dt_scale", "save_at"}
+        free = {"out", "r_j_end", "max_wall_s", "resume", "dt_scale", "save_at", "trim_length"}
         other = {k: (then.get(k), str(v)) for k, v in vars(a).items() if k not in free and then.get(k, str(v)) != str(v)}
         if other:
             raise SystemExit(f"refused: not the arguments of the run that wrote the state: {other}")
@@ -460,7 +462,7 @@ def main():
         "--pocket-corner", "join", "--recut", "--post-pits", "--post-scale", "local",
         "--post-scale-floor", "0.25" if a.cut else "0.125", "--courant", str(0.4 * a.dt_scale), "--capillary", str(0.25 * a.dt_scale),
         "--scale-rate", str(0.04 * a.dt_scale), "--post-rate", str(0.01 * a.dt_scale),
-        "--max-wall-s", str(a.max_wall_s)])
+        "--trim-length", str(a.trim_length), "--max-wall-s", str(a.max_wall_s)])
     res, drv = base.settings(args)
     if a.dt_scale != 1:
         drv = replace(drv, **{k: getattr(drv, k) * a.dt_scale
