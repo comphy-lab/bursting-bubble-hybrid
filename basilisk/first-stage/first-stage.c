@@ -1010,12 +1010,37 @@ Creates periodic snapshots of the simulation state.
 - Dumps restart files for simulation recovery
 - Saves intermediate snapshots at regular intervals defined by `tsnap`
 */
+/** CHANGE 1: every dump is written to the node's own disk first, then copied by rank 0 and compared byte for byte. Parallel dump() on
+a parallel file system sometimes writes a rank's block off its place without an error. */
+static void safe_dump (const char * name) {
+  static char tmp[200] = ""; char cmd[900];
+  if (!tmp[0]) sprintf (tmp, "%s/fig6-dump", getenv ("NODETMP") ? getenv ("NODETMP") : ".");
+  dump (file = tmp);
+  double bad = 0.;
+#if _MPI
+  MPI_Barrier (MPI_COMM_WORLD);
+#endif
+  if (pid() == 0) {
+    sprintf (cmd, "cp %s %s~ && cmp %s %s~ && mv %s~ %s && rm %s", tmp, name, tmp, name, name, name, tmp);
+    bad = system (cmd) != 0;
+  }
+#if _MPI
+  MPI_Bcast (&bad, 1, MPI_DOUBLE, 0, MPI_COMM_WORLD);
+#endif
+  if (bad) { if (pid() == 0) fprintf (ferr, "%s not written\n", name);
+#if _MPI
+    MPI_Abort (MPI_COMM_WORLD, 3);
+#endif
+    exit (3); }
+}
+/** CHANGE 2: number of viscous relaxations per cycle bounded at 8, as in the second stage (poisson.h raises it by one per slow cycle, up to 100). */
+event sweepCap (i++) { if (mgu.nrelax > 8) mgu.nrelax = 8; }
 event writingFiles(t = 0; t += tsnap; t <= tmax) {
-  dump(file = dumpFile);
+  safe_dump(dumpFile);
   // 6 decimal places: the staged tsnap can drop below 1e-4 near inception,
   // where 4-decimal names would collide and silently overwrite snapshots.
   sprintf(nameOut, "intermediate/snapshot-%8.6f", t);
-  dump(file = nameOut);
+  safe_dump(nameOut);
   // Persist the drill latch state alongside the dump so a restart resumes
   // with the correct regime instead of resetting the latches (init reads it).
   if (pid() == 0) {
@@ -1146,14 +1171,14 @@ event logWriting(i++) {
       fprintf(fp, "The kinetic energy blew up (ke = %g > keStopMax = %g). Stopping simulation\n",
               ke, params.keStopMax);
       fclose(fp);
-      dump(file = dumpFile);
+      safe_dump(dumpFile);
       return 1;
     }
 
     // Check for energy dissipation below threshold
     if (ke < params.keStopMin && i > 1e1) {
       fprintf(ferr, "kinetic energy too small now! Stopping!\n");
-      dump(file = dumpFile);
+      safe_dump(dumpFile);
       fp = fopen("log", "a");
       fprintf(fp, "kinetic energy too small now! Stopping!\n");
       fclose(fp);
@@ -1162,7 +1187,7 @@ event logWriting(i++) {
 
     if (params.drillStopAtTipPinch && tipPinched) {
       fprintf(ferr, "Persistent tip pinch logged; stopping short-window run cleanly\n");
-      dump(file = dumpFile);
+      safe_dump(dumpFile);
       return 1;
     }
   }
