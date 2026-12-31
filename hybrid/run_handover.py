@@ -124,8 +124,32 @@ class HandoverDriver(BurstingDriver):
         dt = self.s.capillary * math.sqrt(self.pb.phys.weber * p["neck_r"] ** 3)
         return min(dt, 0.25 * self.s.courant * p["neck_r"] / -p["neck_ur"]) if p["neck_ur"] < 0 else dt
 
+    land = ()          # radii r_j to be met by a step and stored, rising
+    land_tol = 1e-3
+    _land_rows = ()
+
     def _step_size(self, m, t):
-        return min(super()._step_size(m, t), self._pocket_limit(m))
+        dt = min(super()._step_size(m, t), self._pocket_limit(m))
+        if self.land and len(self._land_rows) == 2:      # shorten the steps just before a wanted radius
+            (t0, r0), (t1, r1) = self._land_rows
+            if t1 > t0 and r1 > r0:
+                need = (self.land[0] - r1) * (t1 - t0) / (r1 - r0)
+                if 0 < need < 2 * dt:
+                    dt = need if need <= dt else need / 2
+        return dt
+
+    def _maybe_snapshot(self, m, forced=None):
+        before = self.state.snapshots
+        super()._maybe_snapshot(m, forced)
+        r = m.get("r_j", math.nan)
+        if self.state.phase != "post" or not math.isfinite(r):
+            return
+        self._land_rows = (*self._land_rows, (m["time"], r))[-2:]
+        if self.land and r >= self.land[0] * (1 - self.land_tol):
+            x = self.land[0]; self.land = tuple(y for y in self.land if y > r * (1 + self.land_tol))
+            if self.state.snapshots == before:
+                self._snapshot(m, "landed")
+            self._event("landed", m, wanted=x, miss=r / x - 1, profile=self.state.snapshots - 1)
 
     def _event_step(self, m):
         return min(super()._event_step(m), self._pocket_limit(m), self._flow_limit(m))
@@ -209,11 +233,6 @@ class HandoverDriver(BurstingDriver):
         return None if self.save_necks or self.necks_done else super()._cut_due(m)
 
     necks_done = False
-    post_floor = 0.0        # smallest element after the cut, in place of the parent's; the widths of its cuts do not move with it
-
-    def _post_floor(self):
-        return self.post_floor or super()._post_floor()
-
     recut_width = 1.0       # control: radius at which the tube is cut again, over the first cut's; nothing else changes
 
     thread_refused = -10     # step of the last refused cut of a thread
@@ -257,33 +276,9 @@ class HandoverDriver(BurstingDriver):
         o = np.argsort(x[ax, 1]); s, q = (x[ax, 1][o] - z) / r, p[ax][o]
         row.update({f"p_{a}": float(np.interp(v, s, q)) for a, v in (("neck", 0), ("up5", 5), ("down5", -5), ("up25", 25), ("down25", -25))})
         row.update(p_max=float(q.max()), p_max_at=float(s[int(np.argmax(q))]))
-        axis = x[:, 0] < 1e-9; o = np.argsort(x[axis, 1]); za, wa = x[axis, 1][o], uz[axis][o]; row["u_axis_neck"] = float(np.interp(z, za, wa))
-        row.update({f"u_axis_{a}": float(np.interp(z + v * r, za, wa)) for a, v in (("up25", 25), ("down25", -25))})
-        row.update(self._wall_balance(r, z, m["R_z"]))
+        axis = x[:, 0] < 1e-9; o = np.argsort(x[axis, 1]); row["u_axis_neck"] = float(np.interp(z, x[axis, 1][o], uz[axis][o]))
         with open(self.out / "neckgas.jsonl", "a") as f:
             f.write(json.dumps(row) + "\n")
-
-    def _wall_balance(self, r, z, R_z):
-        """The wall at the neck, where it is vertical: gas pressure less liquid pressure = tension less the normal viscous
-        stress of the liquid, plus that of the gas. The velocity is continuous and both fluids are incompressible, so
-        du_r/dr = -(u_r/r + du_z/dz) is the same on both sides and comes from the wall nodes. ``wall_misfit``: what does not add up."""
-        c, ph = self.pb.surface_chain(), self.pb.phys
-        rr, zz = np.asarray(c.r), np.asarray(c.z); k = (rr < 3 * r) & (np.abs(zz - z) < 0.75 * r)
-        if k.sum() < 5:
-            return {}
-        d = zz[k] - z; ur = np.polyfit(d, np.asarray(c.ur)[k], 2)[-1]; dw = np.polyfit(d, np.asarray(c.uz)[k], 2)[-2]
-        e = -(ur / r + dw); mu = float(ph.viscosity); out = {}
-        for side in ("liquid", "gas"):
-            q = self.pb.get_cached_mesh_data(side, nondimensional=True, tesselate_tri=False)
-            x = np.asarray(q.get_coordinates()).T; p = np.asarray(q.get_data("pressure"))
-            near = np.where(np.isfinite(p) & (x[:, 0] < 3 * r) & (np.abs(x[:, 1] - z) < 0.75 * r))[0]
-            on = near[np.min(np.abs(x[near, None, 0] - rr[None, k]) + np.abs(x[near, None, 1] - zz[None, k]), axis=1) < 1e-6 * r]
-            out[f"p_wall_{side}"] = float(np.polyval(np.polyfit(x[on, 1] - z, p[on], min(2, len(on) - 1)), 0.0)) if len(on) else math.nan
-        out.update(wall_tension=float(ph.surface_tension) * (1 / r - (1 / R_z if math.isfinite(R_z) else 0.0)), wall_viscous_liquid=2 * mu * e,
-                   wall_viscous_gas=2 * mu * self.pb.mu_ratio * e, wall_dur_dr=e)
-        out["wall_misfit"] = (out["p_wall_gas"] - out["p_wall_liquid"]
-                              - (out["wall_tension"] - out["wall_viscous_liquid"] + out["wall_viscous_gas"]))
-        return out
 
     def _stop(self, m):
         stop = super()._stop(m)
@@ -415,22 +410,12 @@ class HandoverDriver(BurstingDriver):
                 f.write(json.dumps({"t": m["time"], **m["pocket"], "drift": self.pb.pocket_drift}) + "\n")
 
 
-def last_refused(events, step):
-    """Step of the last refused cut up to ``step`` in the run that wrote the state: the wait of ten steps survives a restart."""
-    rows = [json.loads(l) for l in events.read_text().splitlines()] if events.exists() else []
-    return max([r["step"] for r in rows if r.get("event") == "recut-refused" and r["step"] <= step], default=-10)
-
-
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("dump"); p.add_argument("--out", type=Path, required=True)
     p.add_argument("--pocket", choices=("full", "cup", "none"), default="full")
     p.add_argument("--h-scale", type=float, default=1.0)
     p.add_argument("--dt-scale", type=float, default=1.0)
-    p.add_argument("--pocket-floor", type=float, default=0.0,
-                   help="smallest element on the closed pocket's surface (0: a fifth of the cut, 3e-5 from 1.5e-4 on); for a pocket with a sharp rim")
-    p.add_argument("--post-floor", type=float, default=0.0,
-                   help="smallest element after the cut (0: the larger of cut/18 and a quarter of that scale); for a tip sharper than the cut")
     p.add_argument("--dt-project", type=float, default=1e-10)
     p.add_argument("--r-j-end", type=float, default=0.03)
     p.add_argument("--max-wall-s", type=float, default=14400)
@@ -440,8 +425,6 @@ def main():
     p.add_argument("--cut-gap", type=float, default=1.0, help="control: distance of the cap tips, neck radii")
     p.add_argument("--cut-power", type=int, choices=(2, 4), default=2, help="control: profile of the caps")
     p.add_argument("--cut-extend", action="store_true", help="control: the new liquid moves with the old neck")
-    p.add_argument("--cut-thread", action="store_true",
-                   help="with --cut and --pocket none: DUMP has a gas thread without a neck; cut it where its wall is this wide")
     p.add_argument("--recut-width", type=float, default=1.0,
                    help="control: radius at which the tube is cut again, over the first cut's")
     p.add_argument("--growth", type=float, default=0.0, help="largest ratio of successive steps; default 1.2, after a cut 1.5")
@@ -457,18 +440,16 @@ def main():
     p.add_argument("--oh", type=float, default=0.03, help="Ohnesorge number of the liquid from this start on; the gas is unchanged")
     p.add_argument("--pocket-empty", action="store_true", help="no gas: the trapped pocket stays at the outside pressure, its volume free")
     p.add_argument("--sigma", type=float, default=1.0, help="surface tension of both surfaces from this start on, over that of the units")
-    p.add_argument("--t-end", type=float, default=0.8, help="the run stops at this time")
-    p.add_argument("--trim-length", type=float, default=10.0,
-                   help="a stretch of the jet thinner than a quarter of its base and longer than this many base radii is cut off")
+    p.add_argument("--sigma-step", type=float, default=1.0, help="control: step limit at least as tight as at this surface tension")
+    p.add_argument("--land", default="", help="comma-separated radii r_j to be met by a step and stored")
     p.add_argument("--resume", type=Path, help="continue a run from this saved state (.dump, its .json beside it); "
                    "every other argument as in the run that wrote it, --r-j-end, --dt-scale and --max-wall-s free")
     a = p.parse_args()
     if a.resume:
         meta = json.loads(a.resume.with_suffix(".json").read_text())
         then = json.loads((a.resume.resolve().parents[1] / "transfer.json").read_text())["args"]
-        free = {"out", "r_j_end", "max_wall_s", "resume", "dt_scale", "save_at", "trim_length", "t_end"}
-        # an argument the older run did not have yet had its default there
-        other = {k: (then.get(k), str(v)) for k, v in vars(a).items() if k not in free and then.get(k, str(p.get_default(k))) != str(v)}
+        free = {"out", "r_j_end", "max_wall_s", "resume", "dt_scale", "save_at", "land"}
+        other = {k: (then.get(k), str(v)) for k, v in vars(a).items() if k not in free and then.get(k, str(v)) != str(v)}
         if other:
             raise SystemExit(f"refused: not the arguments of the run that wrote the state: {other}")
         if meta["phase"] != "post":
@@ -478,9 +459,7 @@ def main():
     S = femstate.FemState(a.dump) if a.fem_state else BasiliskState(a.dump)
     if a.cut:
         S.extend = a.cut_extend
-    if a.cut_thread and (not a.cut or a.pocket != "none" or a.cut_gap != 1.0 or a.cut_power != 2 or a.before):
-        raise SystemExit("--cut-thread needs --cut and --pocket none, and takes no --before, --cut-gap or --cut-power")
-    cut = (S.cut_thread(a.cut) if a.cut_thread else S.cut(a.cut, a.cut_gap, a.cut_power)) if a.cut else None
+    cut = S.cut(a.cut, a.cut_gap, a.cut_power) if a.cut else None
     main_pts, _, _ = S.curve(S.main)
     pocket = None
     necks = sorted((float(x) for x in a.before.split(",") if x), reverse=True)
@@ -500,14 +479,14 @@ def main():
     smallest = necks[-1] if necks else a.cut
     h_floor = (min(1.4e-5, smallest / 18) if smallest else 1.4e-5) * a.h_scale
     args = base.build_parser().parse_args([
-        "x.json", "--out", str(out), "--t-end", str(a.t_end), "--t-post-end", "1.0", "--r-j-end", str(a.r_j_end),
+        "x.json", "--out", str(out), "--t-end", "0.8", "--t-post-end", "1.0", "--r-j-end", str(a.r_j_end),
         "--r-cut", str(smallest or 5e-4), "--h-floor", str(h_floor), "--elements-per-scale", str(n),
         "--h-interface", str(0.012 * a.h_scale), "--h-far", str(0.3 * a.h_scale), "--h-max", str(0.8 * a.h_scale),
         "--elements-per-gap", str(3 / a.h_scale),
         "--pocket-corner", "join", "--recut", "--post-pits", "--post-scale", "local",
         "--post-scale-floor", "0.25" if a.cut else "0.125", "--courant", str(0.4 * a.dt_scale), "--capillary", str(0.25 * a.dt_scale),
         "--scale-rate", str(0.04 * a.dt_scale), "--post-rate", str(0.01 * a.dt_scale),
-        "--trim-length", str(a.trim_length), "--max-wall-s", str(a.max_wall_s)])
+        "--max-wall-s", str(a.max_wall_s)])
     res, drv = base.settings(args)
     if a.dt_scale != 1:
         drv = replace(drv, **{k: getattr(drv, k) * a.dt_scale
@@ -519,17 +498,17 @@ def main():
                   surface_grading=a.h_scale * res.surface_grading, buffer_elements=res.buffer_elements / a.h_scale)
     if a.gas > 0:
         # the gas viscosity is given over the liquid's at Oh 0.03: another liquid viscosity does not change the gas
-        pb = TwoPhaseProblem(Physics(ohnesorge=a.oh, sigma=a.sigma), mesh=res, main=main_pts, pocket=pocket,
+        pb = TwoPhaseProblem(Physics(ohnesorge=a.oh, sigma=a.sigma, sigma_step=a.sigma_step), mesh=res, main=main_pts, pocket=pocket,
                              rho_ratio=1e-3 * a.gas * a.gas_density,
                              mu_ratio=0.02 * a.gas * a.gas_viscosity * (0.03 / a.oh))
         fields = (S.velocity("liquid"), S.velocity("gas"))
     else:
-        pb = HybridProblem(Physics(ohnesorge=a.oh, sigma=a.sigma), mesh=res, main=main_pts, pocket=pocket)
+        pb = HybridProblem(Physics(ohnesorge=a.oh, sigma=a.sigma, sigma_step=a.sigma_step), mesh=res, main=main_pts, pocket=pocket)
         pb.pocket_empty = a.pocket_empty
         fields = (S.velocity("liquid"),)
     pb.before = bool(necks)
     # five elements per cut radius at least on the pocket's cap; unchanged for cuts of 1.5e-4 and wider
-    pb.pocket_floor = a.pocket_floor or (a.cut / 5 if 0 < a.cut < 1.5e-4 else 3e-5) * a.h_scale
+    pb.pocket_floor = (a.cut / 5 if 0 < a.cut < 1.5e-4 else 3e-5) * a.h_scale
     pb.set_output_directory(str(out))
     with pb:
         pb.initialise()
@@ -540,7 +519,8 @@ def main():
             rec["pocket"]["volume_mesh"] = pb.pocket_volume()
         rec["liquid_volume_mesh"] = float(pb.observables()["volume"])
         d = HandoverDriver(pb, drv, out)
-        d.r_pocket_cut, d.cut_extend, d.dt_project, d.recut_width, d.post_floor = a.r_pocket_cut, a.cut_extend, a.dt_project, a.recut_width, a.post_floor
+        d.r_pocket_cut, d.cut_extend, d.dt_project, d.recut_width = a.r_pocket_cut, a.cut_extend, a.dt_project, a.recut_width
+        d.land = tuple(sorted(float(x) for x in a.land.split(",") if x))
         d.save_at = sorted(float(x) for x in a.save_at.split(",") if x)
         st = d.state
         d.save_necks = necks
@@ -550,7 +530,6 @@ def main():
             copy_state_file(str(a.resume.resolve()), str(local))
             tmpl = pb.active_mesh_template(); tmpl.control_fraction = 1.0; tmpl.pinched = True
             pb.load_state(str(local)); d.restore(meta)
-            d.thread_refused = last_refused(a.resume.resolve().parents[1] / "events.jsonl", st.step)
             m = d.measure()
             rec["resumed"] = {"state": str(a.resume.resolve()), "step": st.step, "t": m["time"], "r_j": m["r_j"], "z_b": m["z_b"],
                               "Q_j": m["Q_j"], "ndof": int(pb.ndof()), "pocket_volume": pb.pocket_volume() if pocket is not None else None}
@@ -564,14 +543,7 @@ def main():
             st.phase, st.t_cut, st.up_born = "post", S.t, cut is None
         st.cut_offset, st.cut_internal = pb.time_offset, pb.internal_time()
         d._apply_floor()
-        # this first mesh only gives the driver its sizes and is thrown away: a node of it may miss a sharp
-        # rim of the source by up to one element. The mesh the run starts on is held to the source's own limit.
-        limit = getattr(S, "outside_limit", None)
-        if limit is not None:
-            S.outside_limit = max(limit, 1.0)
         pb.set_velocity(*fields)
-        if limit is not None:
-            S.outside_limit = limit; rec["first_mesh_miss"] = S.largest_miss; S.largest_miss = None
         # one rebuild on the driver's own size field, then the velocity again from the source
         m = d.measure(); d._follow_floor(m["bottom_radius"])
         tmpl = pb.active_mesh_template()      # through the source's own points, not the first mesh's
@@ -634,7 +606,7 @@ def main():
         dt1 = 1e-8 * a.dt_scale
         if cut:      # the caps' own limits, from the projected flow
             m = d.measure(); dt1 = min(dt1, d._event_dt(m), d._flow_limit(m)) * min(a.dt_first, 1.0)
-            st.entrapped, st.bubble_volume = not a.cut_thread, cut["pocket_volume"]     # a thread leaves no pocket
+            st.entrapped, st.bubble_volume = True, cut["pocket_volume"]
         pb.assign_initial_values_impulsive(dt1); pb.timestepper.set_num_unsteady_steps_done(0)
         st.dt_event = st.dt_prev = dt1; st.restart_bdf1 = True; pb.accepted_dts.clear()
         rec["projection_over_step"] = rec["dt_projected"] / dt1
