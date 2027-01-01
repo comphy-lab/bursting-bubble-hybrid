@@ -30,6 +30,7 @@ basilisk/first-stage.c basilisk/approach.c basilisk/hy.h basilisk/hyout.h basili
 basilisk/src-local/params.h basilisk/src-local/adapt_wavelet_limited.h basilisk/src-local/adapt_wavelet_band.h
 examples/first-stage.params examples/legs.txt examples/second-stage.params examples/hybrid.params
 fem/run_handover.py fem/run_bursting.py fem/nodeshift.py fem/cases/bursting_oh0p03.json fem/bursting_fem/__init__.py
+runs/README.md runs/commands.csv runs/collapses.csv
 tools/compare_code.py tools/neck.py tests/test_merge.py""".split()
 
 

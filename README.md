@@ -36,6 +36,7 @@ mode (`fem/run_bursting.py`) has a free surface at zero pressure and needs no Ba
 | `fem/run_bursting.py` | gas-free mode, from t = 0 or a stored state |
 | `fem/bursting_fem/` | the solver package both runners share |
 | `examples/` | parameter files of one run: Oh = 0.025, 20 cells per radius of curvature |
+| `runs/` | input files and commands of every run behind a figure |
 | `tools/check.py` | checks a clone and says what is missing |
 | `tools/neck.py` | neck radius and height in a Basilisk state |
 | `tools/compare_code.py` | compares the executable code of two files or folders |
@@ -56,8 +57,9 @@ The library is not installed. Check it out at this commit, in `libs/`:
 
 A checkout elsewhere is found through `GRAVITY_COLLAPSE_SRC`, set to its `src` folder.
 
-Basilisk: `qcc` from [basilisk.fr](http://basilisk.fr) and an MPI compiler. The runs used the version
-of 21 May 2026 and OpenMPI 4.1.6.
+Basilisk: `qcc` from [comphy-lab/basilisk-C](https://github.com/comphy-lab/basilisk-C) and an MPI compiler. The runs used two releases:
+v2026-05-21 with GCC 11.2.0, and v2026-07-20 with GCC 15.2.0 and 13.3.0 (the collapses `0.030-15` and `0.028-20`).
+The solver sources of the two releases are identical; the compiler `qcc` is not, so equal digits are not guaranteed.
 
 Then see what is missing:
 
@@ -150,33 +152,38 @@ with `--sigma` and `--viscosity-factor` if they are to change there. `--help` li
 Every version a figure used is kept under a tag, as it ran. Comments, docstrings and two help texts
 were reworded where they held private notes; the rest of the code is the same. `sources.csv` gives
 the sha256 of each file before and after. `tools/compare_code.py` is the comparison that was used. Figure
-numbers are those of the draft of 31 December 2026.
+numbers are those of the draft of 1 January 2027.
 
 | Tag | What it is | Figures |
 | --- | --- | --- |
-| `gasfree-collapse` | Gas-free finite-element solver: collapse from t = 0 to a closing neck | Figs. 13, 14, 15, 16 |
-| `gasfree-closing-v2` | Gas-free solver: closing neck, cut at 5e-4 and jet | Figs. 14, 15, 16 |
-| `gasfree-closing-v4` | Gas-free solver: smaller cuts and coarser meshes | Figs. 13, 14 |
-| `gasfree-tension-v1` | Gas-free solver: surface tension kept or switched off after the cut | Figs. 14, 15, 16 |
-| `gasfree-tension-v2` | Gas-free solver: reduced surface tension after the cut | Fig. 15 |
-| `gasfree-tension-v3` | Gas-free solver: raised surface tension, states stored at given times | Figs. 15, 16 |
+| `gasfree-collapse` | Gas-free finite-element solver: collapse from t = 0 to a closing neck | Figs. D1, D2, D3; Table D1 |
+| `gasfree-closing-v2` | Gas-free solver: closing neck, cut at 5e-4 and jet | Figs. D1, D2, D3; Table D1 |
+| `gasfree-closing-v4` | Gas-free solver: smaller cuts and coarser meshes | Fig. D1 |
+| `gasfree-tension-v1` | Gas-free solver: surface tension kept or switched off after the cut | Figs. D1, D2, D3; Table D1 |
+| `gasfree-tension-v2` | Gas-free solver: reduced surface tension after the cut | Fig. D2 |
+| `gasfree-tension-v3` | Gas-free solver: raised surface tension, states stored at given times | Figs. D2, D3; Table D1 |
 | `gasfree-tension-v4` | Gas-free solver: viscosity changed at a restart | none |
-| `hybrid-dd2ab10` | Hybrid solver, commit dd2ab10 of 25 December 2026 | Figs. 5, 16 |
+| `hybrid-dd2ab10` | Hybrid solver, commit dd2ab10 of 25 December 2026 | Figs. 5, D3 |
 | `hybrid-2baef1b` | Hybrid solver, commit 2baef1b of 26 December 2026 | Fig. 5 |
+| `hybrid-26d54b5` | Hybrid solver, commit 26d54b5 of 26 December 2026 | Figs. 5, D3 |
 | `hybrid-8b70748` | Hybrid solver, commit 8b70748 of 26 December 2026 | none |
-| `hybrid-746290b` | Hybrid solver, commit 746290b of 26 December 2026 | Figs. 4, 6, 10 |
-| `hybrid-25058b9` | Hybrid solver, commit 25058b9 of 26 December 2026 | Figs. 4, 6, 10 |
-| `hybrid-397d214` | Hybrid solver, commit 397d214 of 26 December 2026 | Figs. 4, 6, 9, 10, 11, 12, 13, 14 |
-| `hybrid-fdf99c5` | Hybrid solver, commit fdf99c5 of 27 December 2026 | Figs. 6, 10 |
-| `twofluid-tension-v1` | Two-fluid jet with surface tension changed at the cut | Figs. 5, 16 |
-| `twofluid-tension-v2` | As v1, with a restart state at given wall-clock intervals | Figs. 5, 16 |
+| `hybrid-746290b` | Hybrid solver, commit 746290b of 26 December 2026 | Figs. 4, 6 |
+| `hybrid-25058b9` | Hybrid solver, commit 25058b9 of 26 December 2026 | Figs. 4, 6; Table B1 |
+| `hybrid-397d214` | Hybrid solver, commit 397d214 of 26 December 2026 | Figs. 4, 6, A1, A2, A3, B1, D1; Tables A1, B1 |
+| `hybrid-fdf99c5` | Hybrid solver, commit fdf99c5 of 27 December 2026 | Fig. 6; Table B1 |
+| `twofluid-tension-v1` | Two-fluid jet with surface tension changed at the cut | Figs. 5, D3 |
+| `twofluid-tension-v2` | As v1, with a restart state at given wall-clock intervals | Figs. 5, D3 |
 | `twofluid-tension-v3` | As v2, with the step limit at the pocket's neck for the tension of the run | Fig. 5 |
 | `twofluid-tension-v4` | As v3, with a lower limit of the element size that grows with the jet | none |
-| `twofluid-tension-v5` | As v2, without the capillary step limit | Figs. 5, 16 |
-| `basilisk-oh0.030-5cells` | Basilisk driver of the collapse at Oh 0.030 with 5 cells per radius of curvature | Figs. 4, 5, 9, 11, 16; Table 1 |
-| `basilisk-first-stage-v1` | Basilisk, first stage: collapse from t = 0, with checked saved states | Figs. 6, 10 |
-| `basilisk-first-stage-v2` | Basilisk, first stage: as v1, with an adjustable first interval between saved states | Figs. 4, 6, 9, 10, 11, 12, 13, 14 |
-| `basilisk-approach` | Basilisk, second stage: collapse up to the state the finite-element code starts from | Figs. 4, 6, 9, 10, 11, 12, 13, 14 |
+| `twofluid-tension-v5` | As v2, without the capillary step limit | Figs. 5, D3 |
+| `basilisk-oh0.030-5cells` | Basilisk driver of the collapse at Oh 0.030 with 5 cells per radius of curvature | Figs. 4, 5, 7, A1, A3, D3 |
+| `basilisk-first-stage-v1` | Basilisk, first stage: collapse from t = 0, with checked saved states | none |
+| `basilisk-first-stage-v2` | Basilisk, first stage: as v1, with an adjustable first interval between saved states | Figs. 4, 6, A1, A2, A3, B1, D1; Tables A1, B1 |
+| `basilisk-approach` | Basilisk, second stage: collapse up to the state the finite-element code starts from | none |
+| `basilisk-approach-v2` | Basilisk, second stage, as it ran: as basilisk-approach, with at most 8 sweeps of the viscous solver at the start of a step | Figs. 4, 6, A1, A2, A3, B1, D1; Tables A1, B1 |
+
+`basilisk-approach` is kept as published but is not what ran: it lacks the limit of 8 sweeps of the viscous solver at the start of a step. The equations and
+the tolerance are the same. Every published jet used `basilisk-approach-v2`, and `main` has the limit too.
 
 The library singular-jets-gravity is the same for all of them. The hybrid and two-fluid tags also import one
 function from singular-geometry-collapse at a commit that is not published. `main` has it, unchanged, in `fem/nodeshift.py`.
@@ -234,10 +241,11 @@ by C. Pairetti (Basilisk sandbox). `hy.h` and `hyout.h` were written for this me
 - `main` has passed `tools/check.py`. It has also repeated the first 12 to 21 steps of four stored runs: a neck, a jet, a jet with
   the surface tension changed at the cut, and a jet without gas. Interface position, speeds, volume and kinetic energy agree
   to 2e-7 or better, the first two runs to 1e-11. No run has been repeated in full. For a result behind a figure, use the tag.
-- The exact Basilisk commit of the runs is not recorded, only the version.
-- How the common state at t = 0 of the stored runs was built is not recorded. Step 1 is the way the code provides.
-- Which version of `params.h` the run behind `basilisk-oh0.030-5cells` had is not recorded.
-- The steps of the first stage and the choice of its last state are done by hand here. The job scripts of the runs are not included.
+- Basilisk versions: proved for the second stage and for all programs built with v2026-07-20, by building the same program again. For the first
+  stage of the other collapses the source and the version are on record, but the program itself was not checked again.
+- Two tags, `hybrid-dd2ab10` and `hybrid-2baef1b`, equal the commits the run records name. No copy of the code was kept with those runs.
+- The legs of the first stage and the choice of its last state are done by hand here, from the lists in `runs/`.
+- The number of processes changes the last digits of a Basilisk run. A repeat is not expected to be equal digit for digit.
 
 ## Licence
 

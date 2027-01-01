@@ -1,0 +1,9 @@
+hyMode=1
+hyCap=16
+hyFar=14
+hyN=20
+hyEvery=5
+hyRjStop=0.010
+hyRn0=.02568
+hyZn0=-1.6030
+hyCkpt=900
