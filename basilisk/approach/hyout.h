@@ -109,8 +109,16 @@ void hy_dump (const char * tag) {
   hy_dump_checked (name);
 }
 
+/** poisson.h raises the sweeps per cycle of the viscous solve (up to 100) whenever a cycle gains less than 1.2, and centered.h hands that number to
+the next step, so one slow spot can make every later step up to 25 times dearer without fewer cycles (seen: from 2 to 30 s per step; a
+restart sets it back to 4). Only the starting guess of the next step is capped here: tolerance, equations and the rise within a step are as before. */
+#ifndef HYRELAX
+#define HYRELAX 8
+#endif
+
 event hyOutput (i++) {
   hy_agree();
+  if (mgu.nrelax > HYRELAX) mgu.nrelax = HYRELAX;
   static double wall0 = -1.; static timer tw; static int i0 = -1;
   if (wall0 < 0.) { tw = timer_start(); wall0 = 0.; i0 = i; }
   long cells = 0; int lmax = 0, lrim = 100;
