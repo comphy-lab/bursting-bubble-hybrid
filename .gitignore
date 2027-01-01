@@ -6,5 +6,8 @@ versions/
 !/runs/README.md
 !/runs/commands.csv
 !/runs/collapses.csv
+!/runs/legs.csv
+!/runs/SHA256SUMS
 !/runs/collapses/
+/out/
 *.pyc

@@ -37,7 +37,9 @@ mode (`fem/run_bursting.py`) has a free surface at zero pressure and needs no Ba
 | `fem/bursting_fem/` | the solver package both runners share |
 | `examples/` | parameter files of one run: Oh = 0.025, 20 cells per radius of curvature |
 | `runs/` | input files and commands of every run behind a figure |
-| `tools/rerun.py` | runs again one row of `runs/commands.csv`, with the tag and the options it had |
+| `tools/collapse.py` | prints the commands of one collapse: every leg, when to stop, which state to take |
+| `tools/rerun.py` | runs again a neck or a jet of `runs/commands.csv`, with the tag and the options it had |
+| `tools/state.py` | finds the stored state nearest to a neck radius, a radius of the jet base, or a time |
 | `tools/check.py` | checks a clone and says what is missing |
 | `tools/neck.py` | neck radius and height in a Basilisk state |
 | `tools/compare_code.py` | compares the executable code of two files or folders |
@@ -47,9 +49,10 @@ mode (`fem/run_bursting.py`) has a free surface at zero pressure and needs no Ba
 
 ## Install
 
-Python 3.13 and [uv](https://docs.astral.sh/uv/):
+[uv](https://docs.astral.sh/uv/), and the Python of the runs, 3.13.14:
 
-    uv sync
+    uv python install 3.13.14
+    uv sync --python 3.13.14
 
 The library is not installed. Check it out at this commit, in `libs/`:
 
@@ -97,14 +100,15 @@ seen off the axis. All are zero at t = 0. The code rewrites the file with every 
     mpirun -np 32 ./first-stage case.params
 
 `examples/legs.txt` sets the finest level at given times. Each line is a time, a level and a factor on the
-interval between stored states. When the run passes the time, stop it, set `MAXlevel`,
+interval between stored states. Set `tmax` in `case.params` to the time: the run then stops there by itself, and nothing else changes. Then set `MAXlevel`,
 `drillMaxlevelFocus` and `drillMaxlevelBelow` to the level and `drillRelaxLevel` to 13, export the
 factor as `TSNAPFAC`, and start again from the last `restart`. `NODETMP` names a folder on
 local storage for the checked copy of each stored state; the default is the run folder.
 
 Stop when a stored state has a neck of about 0.023:
 
-    uv run python tools/neck.py intermediate/snapshot-*
+    uv run python tools/neck.py intermediate/snapshot-*       # time, r_n and z_n of each
+    uv run python tools/state.py . --r-n 0.0234               # the one nearest to this neck
 
 ### 3. Second stage
 
@@ -159,42 +163,35 @@ Basilisk takes hours to days on 24 to 96 cores; a neck or a jet takes one thread
 writes. Make the state at t = 0 (step 1), run the first stage to a neck of about 0.023, the second to 0.0144, then the neck, then
 the jet. Without gas the program builds the start itself.
 
-There are three cases. The commands below were started, for a minute up to some hundred steps, and not run to their end.
+**From one stage to the next, go by radius.** A file name such as `final_0001.dump` depends on when a run was stopped. Our names are in the tables as a
+record only. `tools/state.py FOLDER --r-n 0.0236` (or `--r-j`, `--t`) prints the stored state of your run nearest to that point, and refuses one that is more than 5 % off.
+`tools/rerun.py` uses it when `--start` is a folder.
 
-**A neck or a jet.** One command. It checks the tag out, takes the options from `runs/commands.csv` and starts the program of that tag:
+| Stage | Stop | State for the next stage |
+| --- | --- | --- |
+| first, each leg | at the time in `runs/legs.csv` | the last `restart` |
+| first, last leg | at the neck radius there, 0.022 to 0.024 | the snapshot nearest to it |
+| second | neck 0.0051 | the one at r_n = 0.0144 |
+| neck | the last radius of `--before` | the one named by the cut |
+| jet | `--r-j-end` | nearest to the r_j at which ours went on |
 
-    uv run python tools/rerun.py jet-0.025-20-0.000155.1                      # says what the run needs
-    uv run python tools/rerun.py jet-0.025-20-0.000155.1 --start neck-r0.000155.npz --out jet1
-    uv run python tools/rerun.py jet-0.025-20-0.000155.2 --start jet1/states/final_0001.dump --input neck-r0.000155.npz --out jet2
-    uv run python tools/rerun.py nogas-collapse --out collapse               # without gas, from t = 0: needs no state
-    uv run python tools/rerun.py nogas-neck --start collapse/states/state_0009.dump --out neck
-    uv run python tools/rerun.py nogas-sigma4 --start neck/states/postcut_0001.dump --out sigma4
+**A collapse.** This prints every command, leg by leg, with the stop, the number of processes and the choice of the state; it starts nothing:
 
-The second jet is the first one carried on: keep the folder of the first as it was left, because the state needs the mesh and the
-records beside it.
+    uv run python tools/collapse.py 0.030-20
 
-**A first stage of Basilisk C.** For the collapse `0.030-20`, from the top of a clone:
+**A neck or a jet.** One command. It checks the tag out, takes the options from `runs/commands.csv`, picks the state and starts the program of that tag:
 
-    git worktree add versions/basilisk-first-stage-v2 basilisk-first-stage-v2
-    cd versions/basilisk-first-stage-v2/basilisk/first-stage
-    CC99='mpicc -std=gnu99' qcc -D_DEFAULT_SOURCE=1 -D_MPI=1 -O2 -disable-dimensions -Isrc-local first-stage.c -o first-stage -lm
-    mkdir run && cd run
-    cp ../../../../../runs/collapses/0.030-20/leg1.params case.params
-    cp STATE restart                       # the state at t = 0 of step 1
-    echo "0 0 0 0" > drillstate
-    mpirun -np 32 ../first-stage case.params
+    uv run python tools/rerun.py neck-0.03-20-all --start out/0.030-20/second --out neck
+    uv run python tools/rerun.py jet-0.03-20-6e-05 --start neck --out jet        # all nine parts, run as two
+    uv run python tools/rerun.py nogas-collapse --out collapse                   # without gas, from t = 0: needs no state
+    uv run python tools/rerun.py nogas-neck --start collapse --out nogas-neck
+    uv run python tools/rerun.py nogas-sigma4 --start nogas-neck --out sigma4
 
-**A second stage.** For `0.030-5-L17`, from a stored state of the run `oh0.030-d`:
+Without `--out` it says what the run needs and starts nothing. Our jets were carried on in up to 18 parts. Most parts only went further
+with the same options; `rerun.py` runs those as one. A single part, `jet-0.03-20-6e-05.7`, can be run as well (`--help`). Keep each folder as the run left it, because
+a state needs the mesh and the records beside it.
 
-    git worktree add versions/basilisk-approach-v2 basilisk-approach-v2
-    cd versions/basilisk-approach-v2/basilisk/approach
-    CC99='mpicc -std=gnu99' qcc -D_DEFAULT_SOURCE=1 -D_MPI=1 -O2 -Wall -disable-dimensions -Isrc-local approach.c -o approach -lm
-    mkdir -p run/dumps && cd run
-    cp ../../../../../runs/collapses/0.030-5-L17/second-stage.params case.params
-    cp ../../../../../runs/collapses/0.030-5-L17/hybrid.params .
-    cp STATE restart                       # snapshot-0.492988 of oh0.030-d
-    echo "0 0 0 1" > drillstate
-    mpirun -np 32 ../approach case.params
+Runs of each kind were started again, for a minute up to some hundred steps, and agree with ours there. None was run to its end, and the chain from one stage to the next was not run as a whole.
 
 ## Versions behind the figures
 
@@ -294,7 +291,7 @@ by C. Pairetti (Basilisk sandbox). `hy.h` and `hyout.h` were written for this me
 - Basilisk versions: proved for the second stage and for all programs built with v2026-07-20, by building the same program again. For the first
   stage of the other collapses the source and the version are on record, but the program itself was not checked again.
 - Two tags, `hybrid-dd2ab10` and `hybrid-2baef1b`, equal the commits the run records name. No copy of the code was kept with those runs.
-- The legs of the first stage and the choice of its last state are done by hand here, from the lists in `runs/`.
+- The legs of the first stage are started by hand, or by a job script made from `tools/collapse.py`.
 - The number of processes changes the last digits of a Basilisk run. A repeat is not expected to be equal digit for digit.
 
 ## Licence
