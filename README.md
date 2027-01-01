@@ -11,6 +11,11 @@ Units: lengths in bubble radii R, velocities in V = (σ/(ρR))^½, times in R/V,
 Oh = μ/(ρσR)^½ is the Ohnesorge number of the liquid, r_n the neck radius, r_j the radius of the jet
 base. The gas has 1e-3 of the density and 0.02 of the viscosity of the liquid.
 
+**If you come from the paper on singular Worthington jets:** the recipe of every run is under
+[Run again what is behind a figure](#run-again-what-is-behind-a-figure). The figures, their data and the record of which run
+drew which curve are in [singular-bursting-bubbles-paper-figures](https://github.com/comphy-lab/singular-bursting-bubbles-paper-figures).
+The runs with Basilisk alone are in the folder `papers/basilisk-drivers` of [Bursting-Bubble](https://github.com/comphy-lab/Bursting-Bubble).
+
 **The finite-element part needs one more repository:** the library
 [singular-jets-gravity](https://github.com/comphy-lab/singular-jets-gravity), see [Install](#install).
 The Basilisk part is complete.
