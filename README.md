@@ -37,6 +37,7 @@ mode (`fem/run_bursting.py`) has a free surface at zero pressure and needs no Ba
 | `fem/bursting_fem/` | the solver package both runners share |
 | `examples/` | parameter files of one run: Oh = 0.025, 20 cells per radius of curvature |
 | `runs/` | input files and commands of every run behind a figure |
+| `tools/rerun.py` | runs again one row of `runs/commands.csv`, with the tag and the options it had |
 | `tools/check.py` | checks a clone and says what is missing |
 | `tools/neck.py` | neck radius and height in a Basilisk state |
 | `tools/compare_code.py` | compares the executable code of two files or folders |
@@ -75,8 +76,10 @@ folder.
     cd basilisk
     qcc -D_DEFAULT_SOURCE=1 -O2 -disable-dimensions -Isrc-local first-stage.c -o first-stage-serial -lm
 
-Run `first-stage-serial case.params` in a new folder that holds a copy of `DataFiles` and no file
-`restart`. It stores the state at t = 0 as `restart`; stop it then. `distance.h`, which builds the
+In a new folder: a copy of `DataFiles`, `examples/first-stage.params` as `case.params`, and no file `restart`. Run
+`first-stage-serial case.params`. It stores the state at t = 0 as `restart`; stop it then. All published collapses start from
+this one state (sha256 `f6ce373b...`), whatever their Oh and mesh. With the parameter file of another collapse the finest level at
+t = 0 can differ, and so does the state. `distance.h`, which builds the
 shape, does not work with MPI, so this step is serial.
 
 ### 2. First stage
@@ -147,6 +150,52 @@ step), `events.jsonl`, profiles, fields and restart states.
 `--check` stops after the checks of the input. `--restart-from STATE.dump` continues a stored state,
 with `--sigma` and `--viscosity-factor` if they are to change there. `--help` lists every option.
 
+## Run again what is behind a figure
+
+`runs/` names every run, its version, its options and its start: the recipe. Running it needs computing resources. A collapse in
+Basilisk takes hours to days on 24 to 96 cores; a neck or a jet takes one thread, for most jets 1 to 16 hours.
+
+**Start states.** They are not stored here, and no step needs a stored file: each stage starts from a state that the stage before it
+writes. Make the state at t = 0 (step 1), run the first stage to a neck of about 0.023, the second to 0.0144, then the neck, then
+the jet. Without gas the program builds the start itself.
+
+There are three cases. The commands below were started, for a minute up to some hundred steps, and not run to their end.
+
+**A neck or a jet.** One command. It checks the tag out, takes the options from `runs/commands.csv` and starts the program of that tag:
+
+    uv run python tools/rerun.py jet-0.025-20-0.000155.1                      # says what the run needs
+    uv run python tools/rerun.py jet-0.025-20-0.000155.1 --start neck-r0.000155.npz --out jet1
+    uv run python tools/rerun.py jet-0.025-20-0.000155.2 --start jet1/states/final_0001.dump --input neck-r0.000155.npz --out jet2
+    uv run python tools/rerun.py nogas-collapse --out collapse               # without gas, from t = 0: needs no state
+    uv run python tools/rerun.py nogas-neck --start collapse/states/state_0009.dump --out neck
+    uv run python tools/rerun.py nogas-sigma4 --start neck/states/postcut_0001.dump --out sigma4
+
+The second jet is the first one carried on: keep the folder of the first as it was left, because the state needs the mesh and the
+records beside it.
+
+**A first stage of Basilisk C.** For the collapse `0.030-20`, from the top of a clone:
+
+    git worktree add versions/basilisk-first-stage-v2 basilisk-first-stage-v2
+    cd versions/basilisk-first-stage-v2/basilisk/first-stage
+    CC99='mpicc -std=gnu99' qcc -D_DEFAULT_SOURCE=1 -D_MPI=1 -O2 -disable-dimensions -Isrc-local first-stage.c -o first-stage -lm
+    mkdir run && cd run
+    cp ../../../../../runs/collapses/0.030-20/leg1.params case.params
+    cp STATE restart                       # the state at t = 0 of step 1
+    echo "0 0 0 0" > drillstate
+    mpirun -np 32 ../first-stage case.params
+
+**A second stage.** For `0.030-5-L17`, from a stored state of the run `oh0.030-d`:
+
+    git worktree add versions/basilisk-approach-v2 basilisk-approach-v2
+    cd versions/basilisk-approach-v2/basilisk/approach
+    CC99='mpicc -std=gnu99' qcc -D_DEFAULT_SOURCE=1 -D_MPI=1 -O2 -Wall -disable-dimensions -Isrc-local approach.c -o approach -lm
+    mkdir -p run/dumps && cd run
+    cp ../../../../../runs/collapses/0.030-5-L17/second-stage.params case.params
+    cp ../../../../../runs/collapses/0.030-5-L17/hybrid.params .
+    cp STATE restart                       # snapshot-0.492988 of oh0.030-d
+    echo "0 0 0 1" > drillstate
+    mpirun -np 32 ../approach case.params
+
 ## Versions behind the figures
 
 Every version a figure used is kept under a tag, as it ran. Comments, docstrings and two help texts
@@ -156,9 +205,9 @@ numbers are those of the draft of 1 January 2027.
 
 | Tag | What it is | Figures |
 | --- | --- | --- |
-| `gasfree-collapse` | Gas-free finite-element solver: collapse from t = 0 to a closing neck | Figs. D1, D2, D3; Table D1 |
+| `gasfree-collapse` | Gas-free finite-element solver: collapse from t = 0 to a closing neck | Figs. D1, D2, D3, E1; Table D1 |
 | `gasfree-closing-v2` | Gas-free solver: closing neck, cut at 5e-4 and jet | Figs. D1, D2, D3; Table D1 |
-| `gasfree-closing-v4` | Gas-free solver: smaller cuts and coarser meshes | Fig. D1 |
+| `gasfree-closing-v4` | Gas-free solver: smaller cuts and coarser meshes | Figs. D1, E1 |
 | `gasfree-tension-v1` | Gas-free solver: surface tension kept or switched off after the cut | Figs. D1, D2, D3; Table D1 |
 | `gasfree-tension-v2` | Gas-free solver: reduced surface tension after the cut | Fig. D2 |
 | `gasfree-tension-v3` | Gas-free solver: raised surface tension, states stored at given times | Figs. D2, D3; Table D1 |
@@ -167,30 +216,31 @@ numbers are those of the draft of 1 January 2027.
 | `hybrid-2baef1b` | Hybrid solver, commit 2baef1b of 26 December 2026 | Fig. 5 |
 | `hybrid-26d54b5` | Hybrid solver, commit 26d54b5 of 26 December 2026 | Figs. 5, D3 |
 | `hybrid-8b70748` | Hybrid solver, commit 8b70748 of 26 December 2026 | none |
-| `hybrid-746290b` | Hybrid solver, commit 746290b of 26 December 2026 | Figs. 4, 6 |
-| `hybrid-25058b9` | Hybrid solver, commit 25058b9 of 26 December 2026 | Figs. 4, 6; Table B1 |
-| `hybrid-397d214` | Hybrid solver, commit 397d214 of 26 December 2026 | Figs. 4, 6, A1, A2, A3, B1, D1; Tables A1, B1 |
-| `hybrid-fdf99c5` | Hybrid solver, commit fdf99c5 of 27 December 2026 | Fig. 6; Table B1 |
+| `hybrid-746290b` | Hybrid solver, commit 746290b of 26 December 2026 | Figs. 4, 6, A2; Table B1 |
+| `hybrid-25058b9` | Hybrid solver, commit 25058b9 of 26 December 2026 | Figs. 4, 6, A2; Table B1 |
+| `hybrid-397d214` | Hybrid solver, commit 397d214 of 26 December 2026 | Figs. 4, 6, A1, A2, A3, B1, D1, E1; Tables A1, B1 |
+| `hybrid-fdf99c5` | Hybrid solver, commit fdf99c5 of 27 December 2026 | Figs. 6, A2; Table B1 |
 | `twofluid-tension-v1` | Two-fluid jet with surface tension changed at the cut | Figs. 5, D3 |
 | `twofluid-tension-v2` | As v1, with a restart state at given wall-clock intervals | Figs. 5, D3 |
 | `twofluid-tension-v3` | As v2, with the step limit at the pocket's neck for the tension of the run | Fig. 5 |
 | `twofluid-tension-v4` | As v3, with a lower limit of the element size that grows with the jet | none |
 | `twofluid-tension-v5` | As v2, without the capillary step limit | Figs. 5, D3 |
-| `basilisk-oh0.030-5cells` | Basilisk driver of the collapse at Oh 0.030 with 5 cells per radius of curvature | Figs. 4, 5, 7, A1, A3, D3 |
+| `basilisk-oh0.030-5cells` | Basilisk driver of the collapse at Oh 0.030 with 5 cells per radius of curvature | Figs. 4, 5, A1, A3, D3 |
 | `basilisk-first-stage-v1` | Basilisk, first stage: collapse from t = 0, with checked saved states | none |
-| `basilisk-first-stage-v2` | Basilisk, first stage: as v1, with an adjustable first interval between saved states | Figs. 4, 6, A1, A2, A3, B1, D1; Tables A1, B1 |
+| `basilisk-first-stage-v2` | Basilisk, first stage: as v1, with an adjustable first interval between saved states | Figs. 4, 6, A1, A2, A3, B1, D1, E1; Tables A1, B1 |
 | `basilisk-approach` | Basilisk, second stage: collapse up to the state the finite-element code starts from | none |
-| `basilisk-approach-v2` | Basilisk, second stage, as it ran: as basilisk-approach, with at most 8 sweeps of the viscous solver at the start of a step | Figs. 4, 6, A1, A2, A3, B1, D1; Tables A1, B1 |
+| `basilisk-approach-v2` | Basilisk, second stage, as it ran: as basilisk-approach, with at most 8 sweeps of the viscous solver at the start of a step | Figs. 4, 6, A1, A2, A3, B1, D1, E1; Tables A1, B1 |
 
 `basilisk-approach` is kept as published but is not what ran: it lacks the limit of 8 sweeps of the viscous solver at the start of a step. The equations and
-the tolerance are the same. Every published jet used `basilisk-approach-v2`, and `main` has the limit too.
+the tolerance are the same. The runs that used this stage used `basilisk-approach-v2`, and `main` has the limit too.
 
 The library singular-jets-gravity is the same for all of them. The hybrid and two-fluid tags also import one
 function from singular-geometry-collapse at a commit that is not published. `main` has it, unchanged, in `fem/nodeshift.py`.
-To run such a tag, put that file on the Python path as `singular_geometry/twofluid_newton.py`, beside an empty `singular_geometry/__init__.py`.
+`tools/rerun.py` puts it where such a tag looks for it: on the Python path, as `singular_geometry/twofluid_newton.py`.
 
 This table holds where a tag's own `VERSION.md` or commit message names other figures: those follow an older numbering.
-Which run drew which curve is recorded in the repository of the figures.
+Which run drew which curve is recorded in `records.csv` of
+[the repository of the figures](https://github.com/comphy-lab/singular-bursting-bubbles-paper-figures). The figures named here and in `runs/commands.csv` are made from it, and its `tools/check.py` compares them.
 
 ### What `main` changes
 
@@ -234,7 +284,7 @@ by C. Pairetti (Basilisk sandbox). `hy.h` and `hyout.h` were written for this me
 
 - With Basilisk alone: steps 1 to 3.
 - With the library as well: every step, and the gas-free mode.
-- The stored states and run data are not in this repository.
+- The saved states and the output of our runs are not in this repository. The recipe makes them.
 
 ## Known gaps
 

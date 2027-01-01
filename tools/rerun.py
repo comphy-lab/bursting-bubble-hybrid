@@ -10,8 +10,8 @@ FILE is the stored state named in `start_file`. Everything else is done here: th
 the one function that older versions import from a library that is not public is taken from fem/nodeshift.py, and the
 library singular-jets-gravity is found as everywhere (README, Install). One thread, unless OMP_NUM_THREADS says otherwise.
 
-A jet that is carried on needs three files beside each other, as the first run left them: states/STATE.dump with its .json,
-transfer.json and events.jsonl one folder up. They are copied into FOLDER-start, and the path of the neck is set to NECK.npz there,
+A jet that is carried on needs more than the state, all as the first run left it: states/STATE.dump with its .json, and one folder up
+transfer.json, events.jsonl and the mesh _gmsh/..._REMESH_....msh that the state names. They are copied into FOLDER-start, and the path of the neck is set to NECK.npz there,
 because the program refuses a state whose first input has another path.
 
 --add "OPTIONS" appends options, for example --add "--max-wall-s 600" for a short test.
@@ -65,14 +65,16 @@ def broken(table, name):
     found += [f"{tag} has no option {o}" for o in re.findall(r"--[a-z][a-z-]*", row["options"]) if f'"{o}"' not in code.stdout]
     start = row["start"]
     with open(ROOT / "runs/collapses.csv", newline="", encoding="utf-8") as handle:
-        collapses = {(float(r["name"].split("-")[0]), r["name"].split("-", 1)[1]): r for r in csv.DictReader(handle)}
+        collapses = {r["name"]: r for r in csv.DictReader(handle)}
     if m := re.fullmatch(r"(neck-\S+), neck (\S+)", start):
         kept = re.search(r"--before (\S+)", table.get(m[1], {"options": ""})["options"])
         if not kept or float(m[2]) not in map(float, kept[1].split(",")):
             found.append(f"no run {m[1]} that stores the neck {m[2]}")
-    elif m := re.fullmatch(r"frame-([\d.]+)-(\S+), t (\S+)", start):
-        if collapses.get((float(m[1]), m[2]), {}).get("frame") != f"t {m[3]}":
-            found.append(f"no collapse {m[1]}-{m[2]} with a frame at t {m[3]}")
+    elif m := re.fullmatch(r"frame-(\S+), t (\S+)", start):
+        if collapses.get(m[1], {}).get("frame") != f"t {m[2]}":
+            found.append(f"no collapse {m[1]} with a frame at t {m[2]}")
+        elif (oh := re.search(r"--oh (\S+)", row["options"])) and float(oh[1]) != float(collapses[m[1]]["Oh"]):
+            found.append(f"Oh {oh[1]}, but the collapse has {collapses[m[1]]['Oh']}")
     elif m := re.fullmatch(r"(?:state|\S+_\d+) of (\S+)", start):
         if m[1] not in table:
             found.append(f"no run {m[1]}")
@@ -88,14 +90,16 @@ def checkout(tag, folder):
     place = ROOT / "versions" / tag
     if not place.exists() and git("worktree", "add", "--detach", str(place), tag).returncode:
         sys.exit(f"cannot check out {tag}")
-    path = [ROOT / "fem"]
-    if folder == "hybrid":
-        module = ROOT / "versions" / "library" / MODULE
-        module.parent.mkdir(parents=True, exist_ok=True)
-        (module.parent / "__init__.py").touch()
-        shutil.copyfile(ROOT / "fem/nodeshift.py", module)
-        path = [module.parents[1]]
-    return place / folder, path
+    module = ROOT / "versions" / "library" / MODULE
+    module.parent.mkdir(parents=True, exist_ok=True)
+    (module.parent / "__init__.py").touch()
+    shutil.copyfile(ROOT / "fem/nodeshift.py", module)
+    return place / folder, [module.parents[1]]
+
+
+def meshes(state):
+    """Mesh files that a stored state names; they lie in _gmsh, beside the folder of the state."""
+    return sorted({n.decode() for n in re.findall(rb"\w+_REMESH_\d+\.msh", state.read_bytes())})
 
 
 def carried(state, neck, out):
@@ -104,6 +108,9 @@ def carried(state, neck, out):
     (place / "states").mkdir(parents=True)
     for name in (state, state.with_suffix(".json")):
         shutil.copyfile(name, place / "states" / name.name)
+    (place / "_gmsh").mkdir()
+    for name in meshes(state):
+        shutil.copyfile(state.parents[1] / "_gmsh" / name, place / "_gmsh" / name)
     if (state.parents[1] / "events.jsonl").exists():
         shutil.copyfile(state.parents[1] / "events.jsonl", place / "events.jsonl")
     record = json.loads((state.parents[1] / "transfer.json").read_text())

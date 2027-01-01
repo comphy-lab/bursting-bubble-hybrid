@@ -31,7 +31,7 @@ basilisk/src-local/params.h basilisk/src-local/adapt_wavelet_limited.h basilisk/
 examples/first-stage.params examples/legs.txt examples/second-stage.params examples/hybrid.params
 fem/run_handover.py fem/run_bursting.py fem/nodeshift.py fem/cases/bursting_oh0p03.json fem/bursting_fem/__init__.py
 runs/README.md runs/commands.csv runs/collapses.csv
-tools/compare_code.py tools/neck.py tests/test_merge.py""".split()
+tools/compare_code.py tools/neck.py tools/rerun.py tests/test_merge.py""".split()
 
 
 def say(state, text):
@@ -74,6 +74,19 @@ def tagged_versions():
             if hashlib.sha256(blob).hexdigest() != r["published_sha256"]:
                 bad.append(f"{r['version']}:{r['file']}")
     say("WRONG" if bad else "ok", f"sha256 of {n} files in {len(set(tags) & have)} tags against sources.csv {' '.join(bad)}")
+
+
+def runs():
+    """Every row of runs/commands.csv has its version, its options and its start; the README has the table of versions.csv."""
+    r = subprocess.run([sys.executable, str(ROOT / "tools/rerun.py"), "--all"], capture_output=True, text=True)
+    lines = (r.stdout or r.stderr).strip().splitlines()
+    if r.returncode and not git("tag").stdout:
+        say("MISSING", "runs/commands.csv: not checked without the tags")
+    else:
+        say("WRONG" if r.returncode else "ok", "runs/commands.csv: " + "; ".join(lines[-3:]))
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    bad = [v["tag"] for v in csv.DictReader((ROOT / "versions.csv").open(encoding="utf-8")) if f"| `{v['tag']}` | {v['what']} | {v['figures']} |" not in text]
+    say("WRONG" if bad else "ok", f"versions.csv against the table in README.md {' '.join(bad)}")
 
 
 def packages():
@@ -155,6 +168,7 @@ def build():
 def main():
     files()
     tagged_versions()
+    runs()
     pins = packages()
     if any("package" in m for m in missing):
         libraries(pins)
