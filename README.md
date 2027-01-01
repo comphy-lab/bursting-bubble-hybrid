@@ -54,6 +54,9 @@ mode (`fem/run_bursting.py`) has a free surface at zero pressure and needs no Ba
     uv python install 3.13.14
     uv sync --python 3.13.14
 
+The build of pyoomph downloads the current releases of CLN and GiNaC, so these two are not pinned. On 1 January 2027 they were
+CLN 1.3.8 and GiNaC 1.8.10, and the installation passed `tools/check.py`. The CLN release of our runs was not recorded.
+
 The library is not installed. Check it out at this commit, in `libs/`:
 
     git clone https://github.com/comphy-lab/singular-jets-gravity libs/singular-jets-gravity
@@ -233,9 +236,10 @@ numbers are those of the draft of 1 January 2027.
 `basilisk-approach` is kept as published but is not what ran: it lacks the limit of 8 sweeps of the viscous solver at the start of a step. The equations and
 the tolerance are the same. The runs that used this stage used `basilisk-approach-v2`, and `main` has the limit too.
 
-The library singular-jets-gravity is the same for all of them. The hybrid and two-fluid tags also import one
-function from singular-geometry-collapse at a commit that is not published. `main` has it, unchanged, in `fem/nodeshift.py`.
-`tools/rerun.py` puts it where such a tag looks for it: on the Python path, as `singular_geometry/twofluid_newton.py`.
+The library singular-jets-gravity is the same for all of them. The `hybrid-*` and `twofluid-*` tags, and commit 5a67a08 of `main`,
+import one function from a commit of singular-geometry-collapse that is not published. That function is in `fem/nodeshift.py`,
+unchanged, and nothing else of the library is needed. `tools/rerun.py` supplies it; to run such a version by hand, copy the file to
+`singular_geometry/twofluid_newton.py` in a folder on `PYTHONPATH`.
 
 `basilisk-oh0.030-5cells` holds the driver alone. It is the same code as `papers/basilisk-drivers/driver-3.c` of
 [Bursting-Bubble](https://github.com/comphy-lab/Bursting-Bubble), and needs two headers from there: `src-local/adapt_wavelet_limited.h`, and
