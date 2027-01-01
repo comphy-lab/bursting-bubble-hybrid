@@ -20,3 +20,4 @@ name,Oh,cells,start,legs,stop_times,factors,second_stage_from,frame,processes,ba
 0.0425-20,0.0425,20,t 0,2,0.01296875,0.015625,t 0.501406,t 0.50186389,"36, then 64","v2026-05-21, GCC 11.2.0 (first stage: as written down, second: proved)"
 0.045-10-L16,0.045,10,run oh0.045-a of Bursting-Bubble,0,,,t 0.505625,-,32,"v2026-05-21, GCC 11.2.0 (proved)"
 0.050-10,0.05,10,run oh0.050-a of Bursting-Bubble,0,,,t 0.511094,t 0.51166277,32,"v2026-05-21, GCC 11.2.0 (proved)"
+0.050-10-second,0.05,10,t 0,2,0.5,1,t 0.511250,t 0.51166919,32,"v2026-05-21, GCC 11.2.0 (first stage: as written down, second: proved)"

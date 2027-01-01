@@ -31,4 +31,4 @@ state it read, `options` every other option. Where the start is another row, tha
 
 `record` says where the options were read: the input record the run wrote itself, its log, or the launch list. For seven gas-free jets (surface
 tension 0.125 to 5.657) the options are recorded and the tag is inferred.
-`main d70f018` is a commit of `main`: the jets with the smallest cut at 20 cells were carried on with it.
+`main d70f018` is a commit of `main`: the jet at Oh 0.030 with 20 cells and the largest cut, 4.92e-4, was carried on with it.
