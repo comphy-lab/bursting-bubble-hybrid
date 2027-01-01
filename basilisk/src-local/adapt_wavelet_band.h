@@ -21,8 +21,7 @@ comparisons — onto the CURRENT `adapt_wavelet` from
 
 Used by the drill solver to hold full resolution on the jet (at/above the
 base) while capping the satellite / floor-remnant zone below the base —
-repeated pinch singularities there must not be resolved at full depth
-(case-1009 lesson).
+repeated pinch singularities there must not be resolved at full depth.
 */
 
 trace

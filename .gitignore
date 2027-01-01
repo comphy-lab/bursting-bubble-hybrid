@@ -1,5 +1,14 @@
 __pycache__/
 .venv/
 libs/
-runs/
+versions/
+/runs/*
+!/runs/README.md
+!/runs/commands.csv
+!/runs/collapses.csv
+!/runs/legs.csv
+!/runs/states.csv
+!/runs/SHA256SUMS
+!/runs/collapses/
+/out/
 *.pyc

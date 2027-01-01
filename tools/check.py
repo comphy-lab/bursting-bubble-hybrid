@@ -30,7 +30,8 @@ basilisk/first-stage.c basilisk/approach.c basilisk/hy.h basilisk/hyout.h basili
 basilisk/src-local/params.h basilisk/src-local/adapt_wavelet_limited.h basilisk/src-local/adapt_wavelet_band.h
 examples/first-stage.params examples/legs.txt examples/second-stage.params examples/hybrid.params
 fem/run_handover.py fem/run_bursting.py fem/nodeshift.py fem/cases/bursting_oh0p03.json fem/bursting_fem/__init__.py
-tools/compare_code.py tools/neck.py tests/test_merge.py""".split()
+runs/README.md runs/commands.csv runs/collapses.csv runs/legs.csv runs/SHA256SUMS
+tools/compare_code.py tools/neck.py tools/rerun.py tools/state.py tools/collapse.py tests/test_merge.py""".split()
 
 
 def say(state, text):
@@ -75,10 +76,23 @@ def tagged_versions():
     say("WRONG" if bad else "ok", f"sha256 of {n} files in {len(set(tags) & have)} tags against sources.csv {' '.join(bad)}")
 
 
+def runs():
+    """tools/rerun.py --check: every run, collapse, leg and file of runs/; the README has the table of versions.csv."""
+    r = subprocess.run([sys.executable, str(ROOT / "tools/rerun.py"), "--check"], capture_output=True, text=True)
+    lines = (r.stdout or r.stderr).strip().splitlines()
+    if r.returncode and not git("tag").stdout:
+        say("MISSING", "runs/: not checked without the tags")
+    else:
+        say("WRONG" if r.returncode else "ok", "runs/: " + "; ".join(lines[-6:]))
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    bad = [v["tag"] for v in csv.DictReader((ROOT / "versions.csv").open(encoding="utf-8")) if f"| `{v['tag']}` | {v['what']} | {v['figures']} |" not in text]
+    say("WRONG" if bad else "ok", f"versions.csv against the table in README.md {' '.join(bad)}")
+
+
 def packages():
     pins = tomllib.loads((ROOT / "pins.lock").read_text(encoding="utf-8"))
     here = ".".join(map(str, sys.version_info[:3]))
-    say("ok" if sys.version_info[:2] == (3, 13) else "MISSING", f"Python {here} (runs: {pins['python']['python']})")
+    say("ok" if here == pins["python"]["python"] else "MISSING", f"Python {here} (runs: {pins['python']['python']})")
     for name, want in [("pyoomph", pins["pyoomph"]["version"])] + [(k, v) for k, v in pins["python"].items() if k != "python"]:
         try:
             got = importlib.metadata.version(name)
@@ -154,6 +168,7 @@ def build():
 def main():
     files()
     tagged_versions()
+    runs()
     pins = packages()
     if any("package" in m for m in missing):
         libraries(pins)

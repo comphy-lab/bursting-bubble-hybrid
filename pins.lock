@@ -26,11 +26,22 @@ used_for = "origin of basilisk/approach.c, first-stage.c, src-local/params.h and
 status = "public, GPL-3.0; this commit is not on the branch main (ae5f4bf on 31 December 2026)"
 
 [basilisk]
-version = "v2026-05-21"
-commit = "not recorded"
-compiler = "qcc with CC99='mpicc -std=gnu99', OpenMPI 4.1.6"
+repository = "https://github.com/comphy-lab/basilisk-C"
 flags = "-D_DEFAULT_SOURCE=1 -D_MPI=1 -O2 -disable-dimensions -Isrc-local (second stage also -Wall)"
-status = "public, GPL"
+status = "public, GPL-3.0"
+note = "the solver sources of the two releases are identical; qcc differs"
+
+[basilisk.most-collapses]
+used_for = "every collapse in runs/collapses.csv but the two below"
+version = "v2026-05-21"
+compiler = "qcc with CC99='mpicc -std=gnu99', GCC 11.2.0, OpenMPI 4.1.6"
+evidence = "second stage: proved, same program built again; first stage: as recorded, program not checked again"
+
+[basilisk.collapse-15-cells-and-oh-0028]
+used_for = "collapses 0.030-15 and 0.028-20, first and second stage"
+version = "v2026-07-20"
+compiler = "GCC 15.2.0; the end of 0.030-15 with GCC 13.3.0"
+evidence = "proved: same program, or same C code, made again"
 
 [python]
 python = "3.13.14"
