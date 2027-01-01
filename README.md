@@ -237,6 +237,10 @@ The library singular-jets-gravity is the same for all of them. The hybrid and tw
 function from singular-geometry-collapse at a commit that is not published. `main` has it, unchanged, in `fem/nodeshift.py`.
 `tools/rerun.py` puts it where such a tag looks for it: on the Python path, as `singular_geometry/twofluid_newton.py`.
 
+`basilisk-oh0.030-5cells` holds the driver alone. It is the same code as `papers/basilisk-drivers/driver-3.c` of
+[Bursting-Bubble](https://github.com/comphy-lab/Bursting-Bubble), and needs two headers from there: `src-local/adapt_wavelet_limited.h`, and
+`papers/basilisk-drivers/params-2.h` under the name `params.h`. The README of that folder gives the whole command.
+
 The tags `hybrid-dd2ab10`, `hybrid-2baef1b`, `hybrid-26d54b5` and `twofluid-tension-v1` to `-v3` and `-v5` made jets with changed surface tension from a collapse with 5 cells.
 They stood in Figs. 5 and D3 of earlier drafts and are in no figure now. The jets that replaced them have 20 cells and ran with `main` at commit 5a67a08. The commands of the older ones
 are in `runs/commands.csv` of commit b088ef6.
