@@ -5,22 +5,22 @@ gasfree-closing-v4,e23b26a8edac,Gas-free solver: smaller cuts and coarser meshes
 gasfree-tension-v1,366c0cfe8c63,Gas-free solver: surface tension kept or switched off after the cut,"Figs. D1, D2, D3; Table D1"
 gasfree-tension-v2,b7ca5ce17c0a,Gas-free solver: reduced surface tension after the cut,Fig. D2
 gasfree-tension-v3,1e26dffa5740,"Gas-free solver: raised surface tension, states stored at given times","Figs. D2, D3; Table D1"
-gasfree-tension-v4,f6e19eadf259,Gas-free solver: viscosity changed at a restart,none
-hybrid-dd2ab10,7c9bb1813a5f,"Hybrid solver, commit dd2ab10 of 25 December 2026","Figs. 5, D3"
-hybrid-2baef1b,abf54d602db7,"Hybrid solver, commit 2baef1b of 26 December 2026",Fig. 5
-hybrid-26d54b5,a98685924665,"Hybrid solver, commit 26d54b5 of 26 December 2026","Figs. 5, D3"
+gasfree-tension-v4,f6e19eadf259,Gas-free solver: viscosity changed at a restart,Fig. D2
+hybrid-dd2ab10,7c9bb1813a5f,"Hybrid solver, commit dd2ab10 of 25 December 2026",none
+hybrid-2baef1b,abf54d602db7,"Hybrid solver, commit 2baef1b of 26 December 2026",none
+hybrid-26d54b5,a98685924665,"Hybrid solver, commit 26d54b5 of 26 December 2026",none
 hybrid-8b70748,4caa5521d065,"Hybrid solver, commit 8b70748 of 26 December 2026",none
 hybrid-746290b,98497979a6d0,"Hybrid solver, commit 746290b of 26 December 2026","Figs. 4, 6, A2; Table B1"
 hybrid-25058b9,5290c6ec5e80,"Hybrid solver, commit 25058b9 of 26 December 2026","Figs. 4, 6, A2; Table B1"
-hybrid-397d214,1179a5a1a48c,"Hybrid solver, commit 397d214 of 26 December 2026","Figs. 4, 6, A1, A2, A3, B1, D1, E1; Tables A1, B1"
+hybrid-397d214,1179a5a1a48c,"Hybrid solver, commit 397d214 of 26 December 2026","Figs. 4, 5, 6, A1, A2, A3, B1, D1, D3, E1; Tables A1, B1"
 hybrid-fdf99c5,4cc71aa7da89,"Hybrid solver, commit fdf99c5 of 27 December 2026","Figs. 6, A2; Table B1"
-twofluid-tension-v1,d2d0646b8a1f,Two-fluid jet with surface tension changed at the cut,"Figs. 5, D3"
-twofluid-tension-v2,defe32e237a5,"As v1, with a restart state at given wall-clock intervals","Figs. 5, D3"
-twofluid-tension-v3,b676964c2d1b,"As v2, with the step limit at the pocket's neck for the tension of the run",Fig. 5
+twofluid-tension-v1,d2d0646b8a1f,Two-fluid jet with surface tension changed at the cut,none
+twofluid-tension-v2,defe32e237a5,"As v1, with a restart state at given wall-clock intervals",none
+twofluid-tension-v3,b676964c2d1b,"As v2, with the step limit at the pocket's neck for the tension of the run",none
 twofluid-tension-v4,44191b92a492,"As v3, with a lower limit of the element size that grows with the jet",none
-twofluid-tension-v5,b50b4c316a24,"As v2, without the capillary step limit","Figs. 5, D3"
-basilisk-oh0.030-5cells,8b4d5f63b934,Basilisk driver of the collapse at Oh 0.030 with 5 cells per radius of curvature,"Figs. 4, 5, A1, A3, D3"
+twofluid-tension-v5,b50b4c316a24,"As v2, without the capillary step limit",none
+basilisk-oh0.030-5cells,8b4d5f63b934,Basilisk driver of the collapse at Oh 0.030 with 5 cells per radius of curvature,"Figs. 4, A1, A3"
 basilisk-first-stage-v1,b4c7150532fb,"Basilisk, first stage: collapse from t = 0, with checked saved states",none
-basilisk-first-stage-v2,8b46371d503b,"Basilisk, first stage: as v1, with an adjustable first interval between saved states","Figs. 4, 6, A1, A2, A3, B1, D1, E1; Tables A1, B1"
+basilisk-first-stage-v2,8b46371d503b,"Basilisk, first stage: as v1, with an adjustable first interval between saved states","Figs. 4, 5, 6, A1, A2, A3, B1, D1, D3, E1; Tables A1, B1"
 basilisk-approach,4cc2892842cf,"Basilisk, second stage: collapse up to the state the finite-element code starts from",none
-basilisk-approach-v2,9c6d47578a61,"Basilisk, second stage, as it ran: as basilisk-approach, with at most 8 sweeps of the viscous solver at the start of a step","Figs. 4, 6, A1, A2, A3, B1, D1, E1; Tables A1, B1"
+basilisk-approach-v2,9c6d47578a61,"Basilisk, second stage, as it ran: as basilisk-approach, with at most 8 sweeps of the viscous solver at the start of a step","Figs. 4, 5, 6, A1, A2, A3, B1, D1, D3, E1; Tables A1, B1"

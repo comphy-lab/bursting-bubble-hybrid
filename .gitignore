@@ -7,6 +7,7 @@ versions/
 !/runs/commands.csv
 !/runs/collapses.csv
 !/runs/legs.csv
+!/runs/states.csv
 !/runs/SHA256SUMS
 !/runs/collapses/
 /out/

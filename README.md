@@ -45,7 +45,7 @@ mode (`fem/run_bursting.py`) has a free surface at zero pressure and needs no Ba
 | `tools/compare_code.py` | compares the executable code of two files or folders |
 | `tests/test_merge.py` | software tests without a simulation |
 | `pins.lock`, `uv.lock` | versions the runs were made with; the lock file `uv` installs from |
-| `sources.csv`, `versions.csv` | the tagged versions: files, sha256, figures |
+| `sources.csv`, `versions.csv` | the tagged versions: sha256 of every file; commits and figures |
 
 ## Install
 
@@ -184,6 +184,7 @@ says from which state to go back.
 
     uv run python tools/rerun.py neck-0.03-20-all --start out/0.030-20/second --out neck
     uv run python tools/rerun.py jet-0.03-20-6e-05 --start neck --out jet        # all nine parts, run as two
+    uv run python tools/rerun.py jet-0.03-20-0.000492-sigma0.5 --start neck --out jet-half        # surface tension halved at the cut
     uv run python tools/rerun.py nogas-collapse --out collapse                   # without gas, from t = 0: needs no state
     uv run python tools/rerun.py nogas-neck --start collapse --out nogas-neck
     uv run python tools/rerun.py nogas-sigma4 --start nogas-neck --out sigma4
@@ -192,7 +193,7 @@ Without `--out` it says what the run needs and starts nothing. Our jets were car
 with the same options; `rerun.py` runs those as one. A single part, `jet-0.03-20-6e-05.7`, can be run as well (`--help`). Keep each folder as the run left it, because
 a state needs the mesh and the records beside it.
 
-**Tried:** every program builds; the state at t = 0 comes out equal; the first steps of a first stage, a second stage, necks and jets with and without gas agree with ours. **Not tried:** any run to its end, the chain from one stage to the next as a whole, and the tags `twofluid-tension-v3` and `-v5`.
+**Tried:** every program builds; the state at t = 0 comes out equal; the first steps of a first stage, a second stage, necks and jets with and without gas agree with ours. **Not tried:** any run to its end, the chain from one stage to the next as a whole, and the jets with gas and changed surface tension at 20 cells (`jet-0.03-20-*-sigma*`).
 
 ## Versions behind the figures
 
@@ -209,25 +210,25 @@ numbers are those of the draft of 1 January 2027.
 | `gasfree-tension-v1` | Gas-free solver: surface tension kept or switched off after the cut | Figs. D1, D2, D3; Table D1 |
 | `gasfree-tension-v2` | Gas-free solver: reduced surface tension after the cut | Fig. D2 |
 | `gasfree-tension-v3` | Gas-free solver: raised surface tension, states stored at given times | Figs. D2, D3; Table D1 |
-| `gasfree-tension-v4` | Gas-free solver: viscosity changed at a restart | none |
-| `hybrid-dd2ab10` | Hybrid solver, commit dd2ab10 of 25 December 2026 | Figs. 5, D3 |
-| `hybrid-2baef1b` | Hybrid solver, commit 2baef1b of 26 December 2026 | Fig. 5 |
-| `hybrid-26d54b5` | Hybrid solver, commit 26d54b5 of 26 December 2026 | Figs. 5, D3 |
+| `gasfree-tension-v4` | Gas-free solver: viscosity changed at a restart | Fig. D2 |
+| `hybrid-dd2ab10` | Hybrid solver, commit dd2ab10 of 25 December 2026 | none |
+| `hybrid-2baef1b` | Hybrid solver, commit 2baef1b of 26 December 2026 | none |
+| `hybrid-26d54b5` | Hybrid solver, commit 26d54b5 of 26 December 2026 | none |
 | `hybrid-8b70748` | Hybrid solver, commit 8b70748 of 26 December 2026 | none |
 | `hybrid-746290b` | Hybrid solver, commit 746290b of 26 December 2026 | Figs. 4, 6, A2; Table B1 |
 | `hybrid-25058b9` | Hybrid solver, commit 25058b9 of 26 December 2026 | Figs. 4, 6, A2; Table B1 |
-| `hybrid-397d214` | Hybrid solver, commit 397d214 of 26 December 2026 | Figs. 4, 6, A1, A2, A3, B1, D1, E1; Tables A1, B1 |
+| `hybrid-397d214` | Hybrid solver, commit 397d214 of 26 December 2026 | Figs. 4, 5, 6, A1, A2, A3, B1, D1, D3, E1; Tables A1, B1 |
 | `hybrid-fdf99c5` | Hybrid solver, commit fdf99c5 of 27 December 2026 | Figs. 6, A2; Table B1 |
-| `twofluid-tension-v1` | Two-fluid jet with surface tension changed at the cut | Figs. 5, D3 |
-| `twofluid-tension-v2` | As v1, with a restart state at given wall-clock intervals | Figs. 5, D3 |
-| `twofluid-tension-v3` | As v2, with the step limit at the pocket's neck for the tension of the run | Fig. 5 |
+| `twofluid-tension-v1` | Two-fluid jet with surface tension changed at the cut | none |
+| `twofluid-tension-v2` | As v1, with a restart state at given wall-clock intervals | none |
+| `twofluid-tension-v3` | As v2, with the step limit at the pocket's neck for the tension of the run | none |
 | `twofluid-tension-v4` | As v3, with a lower limit of the element size that grows with the jet | none |
-| `twofluid-tension-v5` | As v2, without the capillary step limit | Figs. 5, D3 |
-| `basilisk-oh0.030-5cells` | Basilisk driver of the collapse at Oh 0.030 with 5 cells per radius of curvature | Figs. 4, 5, A1, A3, D3 |
+| `twofluid-tension-v5` | As v2, without the capillary step limit | none |
+| `basilisk-oh0.030-5cells` | Basilisk driver of the collapse at Oh 0.030 with 5 cells per radius of curvature | Figs. 4, A1, A3 |
 | `basilisk-first-stage-v1` | Basilisk, first stage: collapse from t = 0, with checked saved states | none |
-| `basilisk-first-stage-v2` | Basilisk, first stage: as v1, with an adjustable first interval between saved states | Figs. 4, 6, A1, A2, A3, B1, D1, E1; Tables A1, B1 |
+| `basilisk-first-stage-v2` | Basilisk, first stage: as v1, with an adjustable first interval between saved states | Figs. 4, 5, 6, A1, A2, A3, B1, D1, D3, E1; Tables A1, B1 |
 | `basilisk-approach` | Basilisk, second stage: collapse up to the state the finite-element code starts from | none |
-| `basilisk-approach-v2` | Basilisk, second stage, as it ran: as basilisk-approach, with at most 8 sweeps of the viscous solver at the start of a step | Figs. 4, 6, A1, A2, A3, B1, D1, E1; Tables A1, B1 |
+| `basilisk-approach-v2` | Basilisk, second stage, as it ran: as basilisk-approach, with at most 8 sweeps of the viscous solver at the start of a step | Figs. 4, 5, 6, A1, A2, A3, B1, D1, D3, E1; Tables A1, B1 |
 
 `basilisk-approach` is kept as published but is not what ran: it lacks the limit of 8 sweeps of the viscous solver at the start of a step. The equations and
 the tolerance are the same. The runs that used this stage used `basilisk-approach-v2`, and `main` has the limit too.
@@ -235,6 +236,10 @@ the tolerance are the same. The runs that used this stage used `basilisk-approac
 The library singular-jets-gravity is the same for all of them. The hybrid and two-fluid tags also import one
 function from singular-geometry-collapse at a commit that is not published. `main` has it, unchanged, in `fem/nodeshift.py`.
 `tools/rerun.py` puts it where such a tag looks for it: on the Python path, as `singular_geometry/twofluid_newton.py`.
+
+The tags `hybrid-dd2ab10`, `hybrid-2baef1b`, `hybrid-26d54b5` and `twofluid-tension-v1` to `-v3` and `-v5` made jets with changed surface tension from a collapse with 5 cells.
+They stood in Figs. 5 and D3 of earlier drafts and are in no figure now. The jets that replaced them have 20 cells and ran with `main` at commit 5a67a08. The commands of the older ones
+are in `runs/commands.csv` of commit b088ef6.
 
 This table holds where a tag's own `VERSION.md` or commit message names other figures: those follow an older numbering.
 Which run drew which curve is recorded in `records.csv` of
@@ -291,7 +296,7 @@ by C. Pairetti (Basilisk sandbox). `hy.h` and `hyout.h` were written for this me
   to 2e-7 or better, the first two runs to 1e-11. No run has been repeated in full. For a result behind a figure, use the tag.
 - Basilisk versions: proved for the second stage and for all programs built with v2026-07-20, by building the same program again. For the first
   stage of the other collapses the source and the version are on record, but the program itself was not checked again.
-- Two tags, `hybrid-dd2ab10` and `hybrid-2baef1b`, equal the commits the run records name. No copy of the code was kept with those runs.
+- The jets with gas and changed surface tension: the code, its commit, the options and the start states are recorded, but no repeat of one was made.
 - The legs of the first stage are started by hand, or by a job script made from `tools/collapse.py`.
 - The number of processes changes the last digits of a Basilisk run. A repeat is not expected to be equal digit for digit.
 
