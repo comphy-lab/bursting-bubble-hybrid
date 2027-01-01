@@ -51,6 +51,8 @@ def broken(names=None):
         found += [f"{name}: {f} is in no row of legs.csv" for f in sorted(here - want)]
         if not mine or mine[-1]["stage"] != "second":
             found.append(f"{name}: legs.csv does not end with the second stage")
+        if row["start"] != "t 0" and not re.fullmatch(r"run oh[\d.]+-[a-z] of Bursting-Bubble", row["start"]):
+            found.append(f"{name}: start '{row['start']}' is not understood")
         if row["start"] == "t 0" and not (mine and mine[0]["start"] == "t 0"):
             found.append(f"{name}: legs.csv does not start at t 0")
         for f in sorted(want & here):
@@ -77,9 +79,12 @@ def broken(names=None):
                 after = mine[mine.index(r) + 1:]
                 if not after or after[0]["start"] != r["until"]:
                     found.append(f"{where}: the second stage does not start at its {r['until']}")
-                if not last < float(r["near_t"] or "nan"):
+                if not (re.fullmatch(r"[\d.]+", r["near_t"]) and last < float(r["near_t"])):
                     found.append(f"{where}: near_t '{r['near_t']}' is not after the leg before it")
-            if r["TSNAPFAC"] and not 0 < float(r["TSNAPFAC"]) <= 1:
+            want = "t 0" if r is mine[0] and row["start"] == "t 0" else r["start"] if r["stage"] == "second" else "last restart"
+            if r["start"] != want or r["stage"] == "second" and not re.fullmatch(r"r_n 0\.\d+", r["start"]):
+                found.append(f"{where}: start '{r['start']}' is not understood")
+            if r["TSNAPFAC"] and not (re.fullmatch(r"[\d.]+", r["TSNAPFAC"]) and 0 < float(r["TSNAPFAC"]) <= 1):
                 found.append(f"{where}: TSNAPFAC {r['TSNAPFAC']}")
     return found
 
@@ -88,25 +93,36 @@ def commands(name):
     row = next(r for r in read("collapses.csv") if r["name"] == name)
     legs = [r for r in read("legs.csv") if r["collapse"] == name]
     say = [f"# collapse {name}: {row['basilisk']}"]
-    cc = "CC99='mpicc -std=gnu99' qcc -D_DEFAULT_SOURCE=1 -D_MPI=1 -O2{} -disable-dimensions -Isrc-local {}.c -o {} -lm"
     say += ["CLONE=$PWD"]
-    stages = [("first", "basilisk-first-stage-v2", "first-stage"), ("second", "basilisk-approach-v2", "approach")]
-    for stage, tag, program in stages:
-        if any(r["stage"] == stage for r in legs):
-            say += [f"[ -d versions/{tag} ] || git worktree add --detach versions/{tag} {tag}",
-                    f"(cd versions/{tag}/basilisk/{program} && {cc.format(' -Wall' if stage == 'second' else '', program, program)})"]
+    folder = {"first": "basilisk-first-stage-v2/basilisk/first-stage", "second": "basilisk-approach-v2/basilisk/approach"}
+    def program(r):                             # one program for each compiler
+        return ("first-stage" if r["stage"] == "first" else "approach") + "-gcc" + r["gcc"]
+    for stage, where in folder.items():
+        built, tag = set(), where.split("/")[0]
+        for r in legs:
+            if r["stage"] == stage and program(r) not in built:
+                if not built:
+                    say += [f"[ -d versions/{tag} ] || git worktree add --detach versions/{tag} {tag}"]
+                built.add(program(r))
+                say += [f"# with qcc of Basilisk {r['basilisk']}; for gcc put the path of GCC {r['gcc']}",
+                        f"(cd versions/{where} && OMPI_CC=gcc CC99='mpicc -std=gnu99' qcc -D_DEFAULT_SOURCE=1 -D_MPI=1 -O2{' -Wall' if stage == 'second' else ''} "
+                        f"-disable-dimensions -Isrc-local {where.split('/')[-1]}.c -o {program(r)} -lm)"]
     say += [f"mkdir -p out/{name}/first out/{name}/second/dumps"]
     for r in legs:
         np = r["processes"] if r["processes"].isdigit() else "32"
         note = "" if r["processes"].isdigit() else ", number of processes not recorded"
         if r["stage"] == "first":
             key, value = r["until"].split()
-            end = float(value) if key == "t" else float(r["near_t"]) + 2e-4
             say += ["", f"# first stage, leg {r['leg']}: from {r['start']} until {r['until']}{note}; {r['basilisk']}, GCC {r['gcc']}", f"cd $CLONE/out/{name}/first"]
             if r["start"] == "t 0":
                 say += ["cp STATE restart                 # the state at t = 0, step 1 of the main README", 'echo "0 0 0 0" > drillstate']
-            say += [f"sed 's/^tmax=.*/tmax={end:.10g}/' $CLONE/runs/collapses/{name}/{r['params']} > case.params       # stops there",
-                    (f"TSNAPFAC={r['TSNAPFAC']} " if r["TSNAPFAC"] else "") + f"mpirun -np {np} $CLONE/versions/basilisk-first-stage-v2/basilisk/first-stage/first-stage case.params"]
+            source, run = f"$CLONE/runs/collapses/{name}/{r['params']}", (f"TSNAPFAC={r['TSNAPFAC']} " if r["TSNAPFAC"] else "") + f"mpirun -np {np} $CLONE/versions/{folder['first']}/{program(r)} case.params"
+            if key == "t":
+                say += [f"sed 's/^tmax=.*/tmax={value}/' {source} > case.params       # stops there", run]
+            else:
+                say += [f"cp {source} case.params", run + " &", "RUN=$!",
+                        f"(cd $CLONE && uv run python tools/state.py out/{name}/first --r-n {value} --wait $RUN) || echo 'do what the line above says before the second stage'",
+                        "kill $RUN 2>/dev/null; wait $RUN || true      # the neck is stored, or closure has passed"]
         else:
             first = any(x["stage"] == "first" for x in legs)
             source = f"$CLONE/out/{name}/first" if first else f"FOLDER    # the {row['start']}, papers/basilisk-drivers; our state: {row['second_stage_from']}"
@@ -117,7 +133,7 @@ def commands(name):
                     f"cp $(cd $CLONE && uv run python tools/state.py $FROM --r-n {value}) restart      # the stored state nearest to that neck",
                     f"cp $CLONE/runs/collapses/{name}/second-stage.params case.params", f"cp $CLONE/runs/collapses/{name}/hybrid.params .",
                     "(cd $CLONE && uv run python tools/neck.py $OLDPWD/restart)      # put this r_n and z_n in hybrid.params as hyRn0 and hyZn0",
-                    'echo "0 0 0 1" > drillstate', f"mpirun -np {np} $CLONE/versions/basilisk-approach-v2/basilisk/approach/approach case.params      {stop}"]
+                    'echo "0 0 0 1" > drillstate', f"mpirun -np {np} $CLONE/versions/{folder['second']}/{program(r)} case.params      {stop}"]
     if row["frame"] != "-":
         say += ["", f"# the frame for the finite-element code: tools/state.py $CLONE/out/{name}/second --r-n 0.0144"]
     return say

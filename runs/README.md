@@ -15,7 +15,7 @@ writes the states that the next one starts from, so a run is made from t = 0 on;
 booked ("not recorded" where we do not know), and the versions of Basilisk and GCC. `tools/collapse.py NAME` prints the commands made from it.
 
 - A leg ends at the time in `until`. The `tmax` in our files is later, because a job script stopped the legs; `collapse.py` sets `tmax` to the time.
-- The last leg ends when the neck is as narrow as `until` says; ours was there just after `near_t`. The second stage starts from the stored state nearest to that neck.
+- The last leg ends when a neck as narrow as `until` is stored, whatever the time: `tools/state.py --wait` watches for it. `near_t` is when ours was there, as a record. The second stage starts from the stored state nearest to that neck.
 - `0.030-15` changed the compiler and the number of processes at t = 0.48265625 (leg `1a` to `1b`), and its parameters only later, at t = 0.48359375 (leg `2`).
 - In `collapses.csv`, `second_stage_from` and `frame` are the times of our two states: the start of the second stage, and r_n = 0.0144 for the finite-element code.
 - Another number of processes gives other last digits.

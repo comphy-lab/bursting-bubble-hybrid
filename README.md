@@ -165,12 +165,13 @@ the jet. Without gas the program builds the start itself.
 
 **From one stage to the next, go by radius.** A file name such as `final_0001.dump` depends on when a run was stopped. Our names are in the tables as a
 record only. `tools/state.py FOLDER --r-n 0.0236` (or `--r-j`, `--t`) prints the stored state of your run nearest to that point, and refuses one that is more than 5 % off.
-`tools/rerun.py` uses it when `--start` is a folder.
+`tools/rerun.py` uses it when `--start` is a folder. It takes no Basilisk state after closure for a neck. If your run went past the neck between two stored states, or closed first, it
+says from which state to go back.
 
 | Stage | Stop | State for the next stage |
 | --- | --- | --- |
 | first, each leg | at the time in `runs/legs.csv` | the last `restart` |
-| first, last leg | at the neck radius there, 0.022 to 0.024 | the snapshot nearest to it |
+| first, last leg | as soon as a neck that narrow is stored (radius there, 0.022 to 0.025), not at a time | the snapshot nearest to it, before closure |
 | second | neck 0.0051 | the one at r_n = 0.0144 |
 | neck | the last radius of `--before` | the one named by the cut |
 | jet | `--r-j-end` | nearest to the r_j at which ours went on |
@@ -191,7 +192,7 @@ Without `--out` it says what the run needs and starts nothing. Our jets were car
 with the same options; `rerun.py` runs those as one. A single part, `jet-0.03-20-6e-05.7`, can be run as well (`--help`). Keep each folder as the run left it, because
 a state needs the mesh and the records beside it.
 
-Runs of each kind were started again, for a minute up to some hundred steps, and agree with ours there. None was run to its end, and the chain from one stage to the next was not run as a whole.
+**Tried:** every program builds; the state at t = 0 comes out equal; the first steps of a first stage, a second stage, necks and jets with and without gas agree with ours. **Not tried:** any run to its end, the chain from one stage to the next as a whole, and the tags `twofluid-tension-v3` and `-v5`.
 
 ## Versions behind the figures
 
@@ -273,7 +274,7 @@ passes its limits or, with `drillStopAtTipPinch=1`, when the tip pinches. Before
 
 `approach.c`, `first-stage.c`, `params.h` and `Bo0.0000.dat` come from
 [Bursting-Bubble](https://github.com/comphy-lab/Bursting-Bubble) at commit 9534af4, which is not on its
-branch `main`. `adapt_wavelet_limited.h` is the file on that `main` (ae5f4bf), unchanged.
+branch `main`. `adapt_wavelet_limited.h` is the file on that `main` (ae5f4bf), with one comment reworded.
 `adapt_wavelet_band.h` adds a lower limit of the level to it. Both follow an idea and a first version
 by C. Pairetti (Basilisk sandbox). `hy.h` and `hyout.h` were written for this method.
 
