@@ -414,7 +414,6 @@ def main():
     p.add_argument("--gas-density", type=float, default=1.0, help="further factor on the density of the meshed gas")
     p.add_argument("--gas-viscosity", type=float, default=1.0, help="further factor on the viscosity of the meshed gas")
     p.add_argument("--oh", type=float, default=0.03, help="Ohnesorge number of the liquid from this start on; the gas is unchanged")
-    p.add_argument("--sigma", type=float, default=1.0, help="surface tension of both surfaces from this start on, over that of the units")
     p.add_argument("--resume", type=Path, help="continue a run from this saved state (.dump, its .json beside it); "
                    "every other argument as in the run that wrote it, --r-j-end, --dt-scale and --max-wall-s free")
     a = p.parse_args()
@@ -469,16 +468,15 @@ def main():
                   surface_grading=a.h_scale * res.surface_grading, buffer_elements=res.buffer_elements / a.h_scale)
     if a.gas > 0:
         # the gas viscosity is given over the liquid's at Oh 0.03: another liquid viscosity does not change the gas
-        pb = TwoPhaseProblem(Physics(ohnesorge=a.oh, sigma=a.sigma), mesh=res, main=main_pts, pocket=pocket,
+        pb = TwoPhaseProblem(Physics(ohnesorge=a.oh), mesh=res, main=main_pts, pocket=pocket,
                              rho_ratio=1e-3 * a.gas * a.gas_density,
                              mu_ratio=0.02 * a.gas * a.gas_viscosity * (0.03 / a.oh))
         fields = (S.velocity("liquid"), S.velocity("gas"))
     else:
-        pb = HybridProblem(Physics(ohnesorge=a.oh, sigma=a.sigma), mesh=res, main=main_pts, pocket=pocket)
+        pb = HybridProblem(Physics(ohnesorge=a.oh), mesh=res, main=main_pts, pocket=pocket)
         fields = (S.velocity("liquid"),)
     pb.before = bool(necks)
-    # five elements per cut radius at least on the pocket's cap; unchanged for cuts of 1.5e-4 and wider
-    pb.pocket_floor = (a.cut / 5 if 0 < a.cut < 1.5e-4 else 3e-5) * a.h_scale
+    pb.pocket_floor = 3e-5 * a.h_scale
     pb.set_output_directory(str(out))
     with pb:
         pb.initialise()
